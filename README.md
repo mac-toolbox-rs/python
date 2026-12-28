@@ -2,6 +2,9 @@
 
 CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic-mac`), with `pip` and wheels with C code.
 
+**This is an unofficial, modified version of Python.** It is not made, reviewed or endorsed by the Python Software Foundation, and this project is not affiliated
+with it. "Python" and the Python logos are trademarks or registered trademarks of the Python Software Foundation; the application's icon is a pixelated drawing of the logo.
+
 **This repository cannot be built on its own yet.** The build takes the linker, some libraries and the disk tools from MacBash (`brush-classic-mac`),
 which is not published. It also needs the forks [llvm](https://github.com/mac-toolbox-rs/llvm), [mac-sdk](https://github.com/mac-toolbox-rs/mac-sdk) and
 [picolibc](https://github.com/mac-toolbox-rs/picolibc) as sibling folders with the names that `tools/env.sh` uses. All of it was tried in QEMU only, with Mac OS 9.2.1.
@@ -46,7 +49,7 @@ tools/try-installer.py start        # a Mac with that disk in its CD drive; its 
 
 **Python** goes into the Applications folder. It is MacBash's Terminal with a header of our own (`app/python.h`; Terminal's `terminal/app.h`
 says what it can have): each window is a `python3`, and File > Run File, or a file that is opened with it, starts a program and
-leaves its prompt open. `app/icon.py` draws the icon, Python's logo in pixels. The logo is a trademark of the Python Software Foundation.
+leaves its prompt open. `app/icon.py` draws the icon, Python's logo in pixels.
 
 **Install Python** is MacBash's installer with `installer/product.h`. Python itself, with pip, is always installed; NumPy, Pillow, cffi, PyYAML,
 MarkupSafe and MacBash's utilities are there to choose. The packages are as pip leaves them, so that `pip list` and `pip uninstall` know
