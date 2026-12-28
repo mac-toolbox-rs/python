@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """install-disk.py FOLDER [--size MB]
 
-Makes "FOLDER/Install Python.img", the disk of Python. Open Install Python on it: it asks where the folder Unix goes and which
+Makes "FOLDER/Install Python 3.15.img" (the name is in app/version.h), the disk of Python. Open the program Install Python 3.15 on it: it asks where the folder Unix goes and which
 packages and utilities to install. Python works with MacBash, its shell and its files: if MacBash is on the Mac already it stays as it
 is, and else it is installed too. The application Python goes into the Applications folder, beside Terminal.
 
 Before: tools/build.sh, tools/install.sh, tools/build-app.sh, the wheels in out/wheels (tools/wheel.sh), and MacBash's programs. MACBASH
 is the checkout of brush-classic-mac to take those from. It says what is missing.
 """
-import argparse, base64, configparser, csv, hashlib, os, pathlib, subprocess, sys, tempfile, zipfile
+import argparse, base64, configparser, csv, hashlib, os, pathlib, re, subprocess, sys, tempfile, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECTS = pathlib.Path(os.environ.setdefault('CLASSIC_MAC_PROJECTS', str(ROOT.parent)))
@@ -17,6 +17,7 @@ HOST_PYTHON = os.environ.get('HOST_PYTHON', '/opt/homebrew/bin/python3.15')
 sys.path.insert(0, str(MACBASH / 'tools'))
 import disklib
 
+NAME = re.search(r'#define PYTHON "(.*)"', (ROOT / 'app/version.h').read_text())[1]       # Python 3.15
 FILES = 'Python Files/'; PACKAGES = FILES + 'Packages/'; SITE = 'usr/lib/python3.15/site-packages/'
 # The page Choose Packages: the wheels of a package (its own first), its title and text, and the other lines of its file about (installer.c).
 WHEELS = [
@@ -28,17 +29,19 @@ WHEELS = [
 ]
 CHOSEN = ('nano', 'less')       # the utilities that are checked at first
 
-READ_ME = '''Python 3.15 for Mac OS 9, with its library, pip, and packages to choose from, such as NumPy and Pillow.
+READ_ME = f'''{NAME} for Mac OS 9, with its library, pip, and packages to choose from, such as NumPy and Pillow.
 
-Open Install Python. It asks which packages you want, and where they go, and changes nothing before you click Install.
+Open Install {NAME}. It asks which packages you want, and where they go, and changes nothing before you click Install.
 
-Then open Python in the Applications folder, and type at its prompt >>>. File > Run File starts a program.
+Then open {NAME} in the Applications folder, and type at its prompt >>>. File > Run File starts a program.
 
-Python works with MacBash, a Unix shell with its tools: pip is a command of its shell, in Terminal. If MacBash is on this Mac already, Python is added to it, and it stays as it is. If not, it is installed too.
+Python needs MacBash, a Unix shell with its utilities: pip is a command of its shell, in Terminal. If MacBash is on this Mac already, Python is added to it, and it stays as it is. If not, it is installed too.
+
+This is an unofficial, modified version of Python. It is not made, reviewed or endorsed by the Python Software Foundation, and this project is not affiliated with it. "Python" and the Python logos are trademarks or registered trademarks of the Python Software Foundation; the icon is a pixelated drawing of the logo.
 
 It needs a PowerPC Mac with Mac OS 8.6 or newer. It was tried with Mac OS 9.2.1.
 
-Open Install Python again for a new version, or to add a package. Your files and settings stay.'''
+Open Install {NAME} again for a new version, or to add a package. Your files and settings stay.'''
 
 
 def wheel(name):
@@ -88,12 +91,12 @@ def main():
     needs = [MACBASH / f'out/{n}.bin' for n in names] + [ROOT / f'out/{n}.bin' for n in ('python3', 'python-app', 'installer', 'setup')]
     needs += [ROOT / 'target/root/usr/lib/python3.15', ROOT / 'target/root/etc/ssl/cert.pem'] + [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
     if lacks := [str(f) for f in needs if not f.exists()]: sys.exit('not built yet:\n' + '\n'.join(lacks))
-    out = a.folder.resolve(); out.mkdir(parents=True, exist_ok=True); image = out / 'Install Python.img'; sizes = {}
-    with disklib.volume(out, image, a.size, 'Python') as put, tempfile.TemporaryDirectory() as box:
-        box = pathlib.Path(box); put(ROOT / 'out/installer.bin', 'Install Python')
+    out = a.folder.resolve(); out.mkdir(parents=True, exist_ok=True); image = out / f'Install {NAME}.img'; sizes = {}
+    with disklib.volume(out, image, a.size, NAME) as put, tempfile.TemporaryDirectory() as box:
+        box = pathlib.Path(box); put(ROOT / 'out/installer.bin', f'Install {NAME}')
         (box / 'Read Me').write_text(READ_ME.replace('\n', '\r')); put(box / 'Read Me', 'Read Me')
         subprocess.run(['xattr', '-wx', 'com.apple.FinderInfo', (b'ttrottxt' + bytes(24)).hex(), put.mount / 'Read Me'], check=True)
-        put(ROOT / 'out/python-app.bin', FILES + 'Python'); put(MACBASH / 'out/terminal.bin', FILES + 'Terminal'); put(ROOT / 'out/setup.bin', FILES + 'sshd')      # which copies
+        put(ROOT / 'out/python-app.bin', FILES + NAME); put(MACBASH / 'out/terminal.bin', FILES + 'Terminal'); put(ROOT / 'out/setup.bin', FILES + 'sshd')      # which copies
         disklib.put_base(put, FILES + 'Unix/'); put_python(put, PACKAGES + 'python/')
         sizes['MacBash'] = disklib.about(put, FILES + 'Unix', FILES + 'about', 'MacBash')
         sizes['Python'] = disklib.about(put, PACKAGES + 'python', PACKAGES + 'python/about', 'Python', '', 'program usr/bin/python3', 'kind always')

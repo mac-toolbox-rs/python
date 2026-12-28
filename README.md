@@ -42,17 +42,17 @@ tools/test-disks.sh; tools/test-macs.sh target/log 170 test_int test_ssl    # CP
 ## The application and its installer
 
 ```sh
-tools/build-app.sh                  # the application Python, Install Python, and the program that copies
-tools/install-disk.py target/disk   # "Install Python.img", with the wheels of out/wheels
+tools/build-app.sh                  # the application Python 3.15, Install Python 3.15, and the program that copies
+tools/install-disk.py target/disk   # "Install Python 3.15.img", with the wheels of out/wheels
 tools/try-installer.py start        # a Mac with that disk in its CD drive; its start says how to use it
 ```
 
-**Python** goes into the Applications folder. It is MacBash's Terminal with a header of our own (`app/python.h`; Terminal's `terminal/app.h`
+**Python 3.15** goes into the Applications folder (`app/version.h` has the name). It is MacBash's Terminal with a header of our own (`app/python.h`; Terminal's `terminal/app.h`
 says what it can have): each window is a `python3`, and File > Run File, or a file that is opened with it, starts a program and
 leaves its prompt open. `app/icon.py` draws the icon, Python's logo in pixels.
 
-**Install Python** is MacBash's installer with `installer/product.h`. Python itself, with pip, is always installed; NumPy, Pillow, cffi, PyYAML,
-MarkupSafe and MacBash's utilities are there to choose. The packages are as pip leaves them, so that `pip list` and `pip uninstall` know
+**Install Python 3.15** is MacBash's installer with `installer/product.h`. Python itself, with pip, is always installed; NumPy, Pillow, cffi, PyYAML,
+MarkupSafe and more utilities are there to choose. Python needs MacBash's shell and basic utilities, so they are always installed. The packages are as pip leaves them, so that `pip list` and `pip uninstall` know
 them. If MacBash is on the Mac already, it stays as it is and only what is missing is added, unless "Update MacBash too" is checked; else it is
 installed too. Both need the branch `python-app` of `brush-classic-mac` (`MACBASH` names its folder). The disk holds no SSH keys.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tries "Install Python.img" (tools/install-disk.py) on Mac OS 9.2 in QEMU, on a layer over the library's hard disk, which is only read.
+"""Tries "Install Python 3.15.img" (tools/install-disk.py) on Mac OS 9.2 in QEMU, on a layer over the library's hard disk, which is only read.
 
     tools/try-installer.py start [--memory MB] [--again]    starts the Mac with the disk in its CD drive; --again keeps what was installed
     tools/try-installer.py do STEP...                       steps of chat-y2k-mac/tools/drive.py: wait: type: key: click: double: drag: shot:
@@ -54,7 +54,7 @@ def stop():
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument('what', choices=['start', 'do', 'stop']); p.add_argument('steps', nargs='*'); p.add_argument('--memory', default='512'); p.add_argument('--again', action='store_true'); p.add_argument('--mac', default='')
-p.add_argument('--disk', type=pathlib.Path, default=ROOT / 'target/disk/Install Python.img'); a = p.parse_args()
+p.add_argument('--disk', type=pathlib.Path, default=ROOT / 'target/disk/Install Python 3.15.img'); a = p.parse_args()
 more = a.mac and '-' + a.mac; HOME = HOME.with_name('installer' + more); SOCKET = SOCKET.format(more); HOME.mkdir(parents=True, exist_ok=True)
 if a.what in ('start', 'stop'): stop()
 if a.what == 'start':
