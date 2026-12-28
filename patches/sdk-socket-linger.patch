@@ -1,0 +1,172 @@
+diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
+--- a/runtime/libc/socket.c	2026-12-27 19:42:52
++++ b/runtime/libc/socket.c	2026-12-27 19:42:52
+@@ -177,6 +177,9 @@
+   StreamPtr us;
+   volatile long lk;                 /* MP mode: the fields above */
+   struct inet *next;                /* the live sockets (for exit) */
++  int linger;                       /* LG_ (GLOCK) */
++  unsigned long long linger_end;
++  unsigned pass;                    /* linger_reap has looked at it */
+   struct sock *k;
+ };
+ 
+@@ -1846,6 +1849,96 @@
+     }
+ }
+ 
++#if defined(__powerpc__)
++/* A socket that was closed while the other end had not closed yet. MacTCP's
++   TCPRelease then sends a reset, and the other end loses what it has not read
++   (a program that sends and closes at once: all of it). So the stream stays,
++   closed for the program, until the other end closes too, for LINGER_US at
++   most; the next socket call that makes or closes one looks (linger_reap),
++   and so does exit. */
++#define LINGER_US 30000000ULL
++#define LINGER_EXIT_US 3000000ULL
++enum { LG_NONE, LG_WAITS, LG_TAKEN };
++static volatile int lingering;
++
++/* Tells if the other end of a closed connection may have bytes to read. */
++static int unread(struct inet *n) {
++  TCPStatusPB st;
++  if (status(n->conn.s, &st) != noErr || st.amtUnreadData)
++    return 0; /* with bytes for this end that nobody will read: a reset is right */
++  switch (st.connectionState) {
++  case TCPSFinWait1:
++  case TCPSFinWait2:
++  case TCPSClosing:
++  case TCPSLastAck:
++    return 1;
++  default:
++    return 0;
++  }
++}
++
++static void unlist_locked(struct inet *n);
++static void sock_free(struct sock *k);
++
++/* Releases the closed sockets whose other end is done, or whose time is up. */
++static void linger_reap(void) {
++  static unsigned passes;
++  unsigned pass;
++  struct inet *n;
++  if (!__atomic_load_n(&lingering, __ATOMIC_ACQUIRE) || !net_enter())
++    return;
++  pass = __atomic_add_fetch(&passes, 1, __ATOMIC_RELAXED);
++  for (;;) {
++    struct sock *k;
++    struct apb *more[2];
++    int ok;
++    GLOCK();
++    for (n = live; n; n = n->next)
++      if (n->linger == LG_WAITS && n->pass != pass)
++        break;
++    if (n) {
++      n->linger = LG_TAKEN;
++      n->pass = pass;
++    }
++    GUNLOCK();
++    if (!n)
++      break;
++    if (now_us() < n->linger_end && unread(n)) {
++      GLOCK();
++      n->linger = LG_WAITS;
++      GUNLOCK();
++      continue;
++    }
++    k = n->k;
++    more[0] = &n->rcv;
++    more[1] = &n->closepb;
++    ok = release_with(&n->conn, more, 2);
++    __atomic_sub_fetch(&lingering, 1, __ATOMIC_ACQ_REL);
++    GLOCK();
++    if (EXITING())
++      ok = 0;
++    if (ok)
++      unlist_locked(n);
++    GUNLOCK();
++    if (ok) {
++      free(n);
++      sock_free(k);
++    }
++  }
++  net_leave();
++}
++
++/* The last touch of the thread that closed the socket. */
++static void linger_start(struct sock *k) {
++  struct inet *n = k->impl;
++  n->linger_end = now_us() + LINGER_US;
++  __atomic_add_fetch(&lingering, 1, __ATOMIC_ACQ_REL);
++  GLOCK();
++  n->linger = LG_WAITS;
++  GUNLOCK();
++}
++#endif
++
+ /* Releases the MacTCP streams of an IP socket. No other thread is in its
+    calls any more (fd.c). */
+ static void inet_close(struct sock *k) {
+@@ -1886,6 +1979,13 @@
+           wait_step(&w, end);
+         wait_end(&w);
+       }
++#if defined(__powerpc__)
++      if (ENGINE() && n->closing && !k->aborted && finished(&n->closepb) && !EXITING() && unread(n)) {
++        k->lingers = 1; /* sock_close hands it to linger_reap */
++        net_leave();
++        return;
++      }
++#endif
+       more[0] = &n->rcv;
+       more[1] = &n->closepb;
+       if (!release_with(&n->conn, more, 2))
+@@ -1921,6 +2021,10 @@
+   int i, again;
+   if (!engine_used)
+     return;
++  /* 0. What closed sockets have sent gets to the other end first. */
++  end = now_us() + LINGER_EXIT_US;
++  for (linger_reap(); __atomic_load_n(&lingering, __ATOMIC_ACQUIRE) && now_us() < end; linger_reap())
++    __mac_wait();
+   /* 1. No thread starts a call, makes a stream, or frees a socket from now
+      on (net_enter fails). Wake every waiter, so that threads in a wait
+      (recv, accept, a graceful close) come back with an error; then wait
+@@ -2053,6 +2157,9 @@
+   int i;
+   if (driver() < 0)
+     return -1;
++#if defined(__powerpc__)
++  linger_reap();
++#endif
+   k->impl = n = calloc(1, sizeof(struct inet));
+   if (!n) {
+     errno = ENOBUFS;
+@@ -2116,7 +2223,15 @@
+ static int sock_close(void *obj) {
+   struct sock *k = obj;
+   k->proto->close(k);
++#if defined(__powerpc__)
++  if (k->lingers)
++    linger_start(k); /* linger_reap frees it */
++  else
++    sock_free(k);
++  linger_reap();
++#else
+   sock_free(k);
++#endif
+   return 0;
+ }
+ 
+diff -ru a/runtime/libc/socket.h b/runtime/libc/socket.h
+--- a/runtime/libc/socket.h	2026-12-27 19:42:52
++++ b/runtime/libc/socket.h	2026-12-27 19:42:52
+@@ -51,6 +51,7 @@
+   volatile int cb;               /* completion routines running (they wake its waiters) */
+   volatile int lclosed;          /* a listener that was shut down */
+   int leaked;                    /* calls still in progress at close: never freed */
++  int lingers;                   /* closed, but its last bytes are on their way (socket.c) */
+ };
+ 
+ /* Makes the AF_UNIX part of a new socket (unix.c). */
