@@ -1545,7 +1545,7 @@ _PyTime_GetThreadTimeWithInfo(PyTime_t *tp, _Py_clock_info_t *info)
  * https://gnats.netbsd.org/57512
  */
 #elif defined(HAVE_CLOCK_GETTIME) && \
-      defined(CLOCK_THREAD_CPUTIME_ID) && \
+      defined(CLOCK_THREAD_CPUTIME_ID) && !defined(macintosh) && \
       !defined(__EMSCRIPTEN__) && !defined(__wasi__) && \
       !defined(__NetBSD__)
 #define HAVE_THREAD_TIME
