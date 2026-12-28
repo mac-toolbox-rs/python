@@ -1,0 +1,39 @@
+diff -ru a/setup.py b/setup.py
+--- a/setup.py
++++ b/setup.py
+@@ -919,6 +919,8 @@
+             elif sys.platform == "ios":
+                 # Ensure transitive dependencies are linked.
+                 libs.append("lzma")
++            elif sys.platform == "macos9":
++                libs.extend(["jpeg", "webp", "sharpyuv", "lzma", "zstd", "z"])
+         if feature.get("jpeg"):
+             libs.append(feature.get("jpeg"))
+             defs.append(("HAVE_LIBJPEG", None))
+@@ -941,7 +943,7 @@
+             defs.append(("HAVE_XCB", None))
+         if sys.platform == "win32":
+             libs.extend(["kernel32", "user32", "gdi32"])
+-        if struct.unpack("h", b"\0\1")[0] == 1:
++        if sys.byteorder == "big":  # of the Mac (tools/cross)
+             defs.append(("WORDS_BIGENDIAN", None))
+ 
+         defs.append(("PILLOW_VERSION", f'"{PILLOW_VERSION}"'))
+@@ -973,6 +975,8 @@
+             if sys.platform == "ios":
+                 # Ensure transitive dependencies are linked.
+                 libs.extend(["z", "bz2", "brotlicommon", "brotlidec", "png"])
++            elif sys.platform == "macos9":
++                libs.append("z")
+ 
+             self._update_extension("PIL._imagingft", libs, defs, srcs)
+ 
+@@ -990,7 +994,7 @@
+         webp = feature.get("webp")
+         if isinstance(webp, str):
+             libs = [webp, webp + "mux", webp + "demux"]
+-            if sys.platform == "ios":
++            if sys.platform in ("ios", "macos9"):
+                 # Ensure transitive dependencies are linked.
+                 libs.append("sharpyuv")
+             self._update_extension("PIL._webp", libs)

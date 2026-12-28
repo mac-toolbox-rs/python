@@ -13,7 +13,7 @@ CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic
 
 ```sh
 tools/prepare.sh        # the C library (50 s)
-tools/build-libs.sh     # zlib, SQLite, zstd, bzip2, xz, ncurses, libffi
+tools/build-libs.sh     # zlib, SQLite, zstd, bzip2, xz, ncurses, libffi and the libraries for Pillow
 tools/build-openssl.sh  # OpenSSL (20 s)
 tools/build.sh          # python3 (configure takes a minute the first time)
 tools/install.sh        # out/python3.bin and target/root: what goes on the Mac

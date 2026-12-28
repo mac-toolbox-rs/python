@@ -26,7 +26,7 @@ func, data = split(symbols(sys.argv[1]))
 func = {n for n in func if re.match(r'_?Py', n)}; data = {n for n in data if re.match(r'_?Py', n)}
 host = json.loads((sdk / 'tools/link/plugin-host.json').read_text())['MacPluginHost']
 cfunc, cdata = split(symbols(library / 'libc.a') | symbols(library / 'libmacos.a'))
-public = {n for n in cfunc if n[0] != '_'} | set(host['func']) | {'__emutls_get_address', '__cxa_atexit'}  # those: thread_local and global objects in C++
+public = {n for n in cfunc if n[0] != '_'} | set(host['func']) | {'__emutls_get_address', '__cxa_atexit', '__assert_func'}  # those: thread_local and global objects in C++, and assert
 # not for a module: main belongs to the program, and memory of the compiler's own calls stays in libmacrt
 public -= {'main', 'sbrk', 'brk'}
 shared = {n for n in cdata if n in ('environ', 'stdin', 'stdout', 'stderr', 'signgam', 'optarg', 'optind', 'opterr', 'optopt', '_ctype_b', '_ctype_', '_tzname', '_timezone', '_daylight', 'tzname', 'timezone', 'daylight')} | set(host['data'])

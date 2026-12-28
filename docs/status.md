@@ -17,6 +17,9 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
   (ours) the Macintosh Toolbox, whose functions are called on the program's main thread, since Python itself runs in a preemptive task.
   Mac OS can call Python functions too (`tests/ctypes_check.py`). CPython's `test_ctypes`: 626 tests, one failure (it needs `_testcapi`);
   left out were two with strings of 32 MB, and one with 320 interpreters (3 at once work).
+- Pillow 13.0.0 (`packages/pillow.*`): PNG, JPEG, WebP, TIFF (with LZW, Deflate, JPEG, Zstandard, LZMA and fax compression), GIF, BMP and
+  the formats in Python, and text in TrueType fonts. Not built: JPEG 2000, AVIF, colour profiles (`ImageCms`), complex text layout (Raqm).
+  `tests/pillow_check.py` compares with pictures from Pillow's tests; the tests themselves need pytest. Plain C, no AltiVec.
 - `cffi` 2.1.1 with `pycparser` 3.12, with libraries opened at run time (`tests/cffi_check.py`) and with C code compiled into a wheel
   (`tests/ffipkg-1.0`; `tools/host-cffi.sh` gives this computer the half that such a build runs). cffi's own tests need pytest.
 
