@@ -1,0 +1,46 @@
+--- a/runtime/libc/spawn.c
++++ b/runtime/libc/spawn.c
+@@ -649,6 +649,11 @@
+   size_t n = 0;
+   char *s;
+   int i;
++  /* Where "/usr" and "/home" are (root.c) is no setting of the caller's:
++     a program that gives the new one an environment of its own means the
++     same files. */
++  static const char root[] = "UNIX_ROOT=";
++  const char *own = getenv("UNIX_ROOT");
+   none[0] = (char *)path;
+   none[1] = NULL;
+   if (!argv || !argv[0])
+@@ -658,9 +663,16 @@
+   for (i = 0; argv[i]; i++)
+     n += strlen(argv[i]) + 1;
+   p->argc = i;
+-  for (i = 0; envp && envp[i]; i++)
++  for (i = 0; envp && envp[i]; i++) {
+     n += strlen(envp[i]) + 1;
++    if (strncmp(envp[i], root, sizeof root - 1) == 0)
++      own = NULL;
++  }
+   p->envc = i;
++  if (own) {
++    n += sizeof root + strlen(own);
++    p->envc++;
++  }
+   if (!p->strings || (unsigned long)GetPtrSize((Ptr)p->strings) < n) {
+     if (p->strings)
+       DisposePtr((Ptr)p->strings);
+@@ -672,7 +684,12 @@
+   s = p->strings;
+   for (i = 0; argv[i]; i++, s += strlen(s) + 1)
+     strcpy(s, argv[i]);
+-  for (i = 0; i < p->envc; i++, s += strlen(s) + 1)
++  if (own) {
++    strcpy(s, root);
++    strcat(s, own);
++    s += strlen(s) + 1;
++  }
++  for (i = 0; envp && envp[i]; i++, s += strlen(s) + 1)
+     strcpy(s, envp[i]);
+   return 0;
+ }

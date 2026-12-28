@@ -14,6 +14,9 @@ export CURSES_CFLAGS="-I$ROOT/target/deps/include/ncursesw -DNCURSES_WIDECHAR" C
 export PANEL_CFLAGS=$CURSES_CFLAGS PANEL_LIBS="-lpanelw -lncursesw"
 export MAC_LINK="${MAC_LINK:---main-task --stack 1048576 --size 32768 --min-size 16384}"
 cd "$b"
+# make does not know the C library's headers: when they have changed (fd_set, say), everything is compiled again
+h=$(cd "$ROOT/target/lib/include" && find . -type f | sort | xargs cat | md5 -q)
+[ "$h" = "$(cat .headers 2> /dev/null)" ] || { find . -name '*.o' -delete; rm -f libpython3.15.a python.exe; echo "$h" > .headers; }
 [ -f Makefile ] || "$ROOT/cpython/configure" --host=powerpc-apple-macos9 --build=aarch64-apple-darwin --with-build-python="$HOST_PYTHON" \
   -C --prefix=/usr --disable-test-modules --without-ensurepip --with-pkg-config=no --disable-ipv6 --with-openssl="$ROOT/target/deps" --with-ssl-default-suites=openssl --without-readline --without-frame-pointers OPT="-DNDEBUG -O2 -Wall" \
   --with-tzpath=/usr/share/zoneinfo > configure.log 2>&1 || { tail -30 configure.log; exit 1; }
