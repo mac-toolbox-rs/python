@@ -27,3 +27,4 @@ ac_cv_func_fdopendir=no
 ac_cv_func_fdatasync=no
 # These are in the library, and only say that they do not work.
 ac_cv_func_sigaltstack=no
+ac_cv_func_socketpair=no

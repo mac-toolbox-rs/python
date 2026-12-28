@@ -658,10 +658,14 @@ def _fallback_socketpair(family=AF_INET, type=SOCK_STREAM, proto=0):
     # may not have finished connecting by the time we've reached this point (gh-146139).
     if sys.platform != "wasi":
         try:
-            if (
-                    ssock.getsockname() != csock.getpeername()
-                    or csock.getsockname() != ssock.getpeername()
-            ):
+            names = (ssock.getsockname(), csock.getpeername(),
+                     csock.getsockname(), ssock.getpeername())
+            if sys.platform == "macos9":
+                # Open Transport names one end of a connection of the Mac to
+                # itself 127.0.0.1 and the other by the Mac's own address.
+                own = {host, names[0][0], names[2][0]}
+                names = tuple(a[1] if a[0] in own else a for a in names)
+            if names[0] != names[1] or names[2] != names[3]:
                 raise ConnectionError("Unexpected peer connection")
         except:
             # getsockname() and getpeername() can fail
