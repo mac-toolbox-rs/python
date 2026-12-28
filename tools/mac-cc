@@ -6,7 +6,7 @@ compiles the sources and links them with the objects and archives, with pef-ld:
     Python's API from the program (PY_API, an import index that tools/api.py writes), and exports its PyInit_ function.
 MAC_EXPORT=all exports every other name of the module's too.
 -L and -l find archives; a library that is nowhere (-lm) is taken to be in the C library. MAC_LINK has more words for
-pef-ld (--size ...). As mac-c++ it is clang++, with the C++ library of MacBash (tools/build-llvm.sh there)."""
+pef-ld (--size ...). As mac-c++ it is clang++, with the C++ library of tools/build-cxx.sh."""
 import os, pathlib, shlex, subprocess, sys, tempfile
 root = pathlib.Path(__file__).resolve().parent.parent
 projects = pathlib.Path(os.environ.get('CLASSIC_MAC_PROJECTS', root.parent))
@@ -14,11 +14,18 @@ build = pathlib.Path(os.environ.get('LLVM_BUILD', projects / 'clang-retro-llvm/b
 sdk = pathlib.Path(os.environ.get('MAC_SDK', root / 'target/sdk')); library = pathlib.Path(os.environ.get('MAC_LIB', root / 'target/lib'))
 unwind = os.environ.get('MAC_UNWIND', str(projects / 'toolchain-macos9/test-programs/rust-std/clib/gc/ppc'))
 a = [x for x in sys.argv[1:] if x not in ('-fPIC', '-fpic', '-pthread')]; plus = pathlib.Path(sys.argv[0]).name == 'mac-c++'
-cxx = projects / 'brush-classic-mac/target/pef-ld/lib'
+cxx = root / 'target/cxx'
 if '-Wl,--version' in a:        # Meson asks which linker this is, and has no name for pef-ld: its words (-Wl) are ignored below
     print('GNU ld (pef-ld) 2.40'); sys.exit()
 
+# What is built says nothing of this computer's folders: __FILE__, and a folder in a -D, have these names. The last that fits counts.
+places = [(str(pathlib.Path.home()), '/home'), (str(projects), '/src'), (str(root), '/src/python')]
+def nowhere(x):
+    for place, name in reversed(places): x = x.replace(place, name)
+    return x
+
 def compile(words):
+    words = [*(f'-ffile-prefix-map={place}={name}' for place, name in places), *(nowhere(x) if x.startswith('-D') else x for x in words)]
     return subprocess.run([build / ('bin/clang' + '++' * plus), *(['-isystem', cxx / 'include/c++/v1/powerpc-apple-macos9', '-isystem', cxx / 'include/c++/v1'] if plus else []), '--target=powerpc-apple-macos9', '-Xclang', '-mcmodel=large', '-ffunction-sections', '-fdata-sections',
         '-isystem', library / 'include', '-isystem', sdk / 'include', *words]).returncode
 

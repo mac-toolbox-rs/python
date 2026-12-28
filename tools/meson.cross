@@ -1,7 +1,7 @@
 # How Meson builds for Mac OS 9 (tools/wheel.sh fills in the folders).
 [binaries]
-c = '@ROOT@/tools/mac-cc'
-cpp = '@ROOT@/tools/mac-c++'
+c = 'mac-cc'
+cpp = 'mac-c++'
 ar = '@AR@'
 python = '@PYTHON@'
 [host_machine]

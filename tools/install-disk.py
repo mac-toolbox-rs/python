@@ -5,7 +5,7 @@ Makes "FOLDER/Install Python 3.15.img" (the name is in app/version.h), the disk 
 packages and utilities to install. Python works with MacBash, its shell and its files: if MacBash is on the Mac already it stays as it
 is, and else it is installed too. The application Python goes into the Applications folder, beside Terminal.
 
-Before: tools/build.sh, tools/install.sh, tools/build-app.sh, the wheels in out/wheels (tools/wheel.sh), and MacBash's programs. MACBASH
+Before: tools/build.sh, tools/install.sh, tools/build-app.sh, the wheels in out/wheels (tools/wheel.sh), uv (projects/uv-classic-mac; MAC_UV names another), and MacBash's programs. MACBASH
 is the checkout of brush-classic-mac to take those from. It says what is missing.
 """
 import argparse, base64, configparser, csv, hashlib, os, pathlib, re, subprocess, sys, tempfile, zipfile
@@ -13,6 +13,8 @@ import argparse, base64, configparser, csv, hashlib, os, pathlib, re, subprocess
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECTS = pathlib.Path(os.environ.setdefault('CLASSIC_MAC_PROJECTS', str(ROOT.parent)))
 MACBASH = pathlib.Path(os.environ.get('MACBASH', PROJECTS / 'brush-classic-mac/.claude/worktrees/python-app')).resolve()
+UV = pathlib.Path(os.environ.get('MAC_UV', PROJECTS / 'uv-classic-mac/out/uv.bin'))      # projects/uv-classic-mac
+OWN = str(pathlib.Path.home()).encode() + b'/'       # before disklib gives HOME another value
 HOST_PYTHON = os.environ.get('HOST_PYTHON', '/opt/homebrew/bin/python3.15')
 sys.path.insert(0, str(MACBASH / 'tools'))
 import disklib
@@ -84,12 +86,28 @@ def put_python(put, top):
     put(ROOT / 'installer/examples', top + 'home/mac/python-examples'); kinds(put.mount / top / 'home/mac/python-examples', b'TEXTbPyt', '*.py')     # a double click runs them
 
 
+def put_uv(put, top, box):
+    """uv, and the wheels as files, for the environments of projects: uv and pip look there first and never try to compile these."""
+    put(UV, top + 'usr/bin/uv'); files = [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
+    for f in files: put(f, f'{top}usr/share/wheels/{f.name}')
+    names = [f.name.split('-')[0] for f in files if 'macos9' in f.name]; box = box / 'uv-settings'; box.mkdir()
+    for name, text in (('usr/share/wheels/README', 'Packages for Python that are built for this Mac. pip (/etc/pip.conf) and uv (/etc/uv/uv.toml) look here.\n'),
+                       ('etc/pip.conf', f'[global]\nfind-links = /usr/share/wheels\nonly-binary = {",".join(names)}\n'),
+                       ('etc/uv/uv.toml', f'find-links = ["/usr/share/wheels"]\nno-build-package = [{", ".join(chr(34) + n + chr(34) for n in names)}]\n')):
+        (box / 'text').write_text(text); put(box / 'text', top + name)
+
+
+def folders_of_this_computer(mount):
+    """The files on the disk that name this computer's folders, from the programs' builds: they are nobody's business."""
+    return [str(f.relative_to(mount)) for f in sorted(mount.rglob('*')) if f.is_file() and OWN in f.read_bytes()]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('folder', type=pathlib.Path); p.add_argument('--size', type=int, default=360, metavar='MB'); a = p.parse_args()
+    p.add_argument('folder', type=pathlib.Path); p.add_argument('--size', type=int, default=480, metavar='MB'); a = p.parse_args()
     names = [*disklib.PARTS, 'bash', 'utils', 'terminal', 'sshd', 'sftp-server', 'git-remote-http', 'git-command']
     needs = [MACBASH / f'out/{n}.bin' for n in names] + [ROOT / f'out/{n}.bin' for n in ('python3', 'python-app', 'installer', 'setup')]
-    needs += [ROOT / 'target/root/usr/lib/python3.15', ROOT / 'target/root/etc/ssl/cert.pem'] + [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
+    needs += [UV, ROOT / 'target/root/usr/lib/python3.15', ROOT / 'target/root/etc/ssl/cert.pem'] + [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
     if lacks := [str(f) for f in needs if not f.exists()]: sys.exit('not built yet:\n' + '\n'.join(lacks))
     out = a.folder.resolve(); out.mkdir(parents=True, exist_ok=True); image = out / f'Install {NAME}.img'; sizes = {}
     with disklib.volume(out, image, a.size, NAME) as put, tempfile.TemporaryDirectory() as box:
@@ -104,10 +122,14 @@ def main():
             unpack(wheels, box / name); put(box / name, PACKAGES + name)
             if not any(m.startswith('program ') for m in more): more.append(f'program {SITE}{name}/__init__.py')
             sizes[title] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', title, text, *more, f'order {order}', 'kind language')
-        for order, (name, (text, _)) in enumerate(disklib.PARTS.items(), len(WHEELS)):
+        put_uv(put, PACKAGES + 'uv/', box)
+        sizes['uv'] = disklib.about(put, PACKAGES + 'uv', PACKAGES + 'uv/about', 'uv', 'packages of projects, fast', 'program usr/bin/uv', 'memory 128', 'off',
+          'note Installs the packages of a project faster than pip. It brings the packages above as files too, for the environments that uv and venv make.', f'order {len(WHEELS)}', 'kind language')
+        for order, (name, (text, _)) in enumerate(disklib.PARTS.items(), len(WHEELS) + 1):
             disklib.put_part(put, f'{PACKAGES}{name}/', name)
             sizes[name] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', name, text, f'order {order}', f'program usr/bin/{name}', *([] if name in CHOSEN else ['off']))
         kinds(put.mount / PACKAGES, b'BINAbPyt', '*.pyc', '*.so')
+        if named := folders_of_this_computer(put.mount): print('not to be published: these files name folders of this computer:\n  ' + '\n  '.join(named), file=sys.stderr)
     print(image)
     for name, size in sizes.items(): print(f'{size / 1024:7.1f} MB  {name}')
     print(f'{sum(sizes.values()) / 1024:7.1f} MB  all')

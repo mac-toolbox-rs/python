@@ -9,7 +9,7 @@ export PATH=$ROOT/tools:$PATH MACOS9_CROSS=$ROOT/target/root
 export _PYTHON_HOST_PLATFORM=macos9-ppc _PYTHON_SYSCONFIGDATA_NAME=_sysconfigdata__macos9_
 export PYTHONPATH=$ROOT/tools/cross:$ROOT/target/cross:${BUILD_PATH:-$ROOT/target/build-path} PYTHONNOUSERSITE=1
 mkdir -p "$ROOT/target/bin"; printf '#!/bin/bash\nexec %s -m cython "$@"\n' "$HOST_PYTHON" > "$ROOT/target/bin/cython"; chmod +x "$ROOT/target/bin/cython"; export PATH=$ROOT/target/bin:$PATH
-mkdir -p "$ROOT/target/cross" "$ROOT/out/wheels"; cp "$ROOT"/target/root/usr/lib/python3.15/_sysconfig*_macos9_* "$ROOT/target/cross"
+mkdir -p "$ROOT/target/cross" "$ROOT/out/wheels"; cp "$ROOT"/target/sysconfig/* "$ROOT/target/cross"
 export CC=mac-cc CXX=mac-c++ LDSHARED="mac-cc -shared" LDCXXSHARED="mac-c++ -shared" AR=$LLVM_BUILD/bin/llvm-ar CFLAGS="-O2 -DNDEBUG $CFLAGS"
 for s in "$@"; do
   s=$(cd "$s" && pwd); name=$(basename "$s"); name=${name%-[0-9]*}; SETUP=

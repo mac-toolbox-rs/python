@@ -23,6 +23,7 @@ which is not published. It also needs the forks [llvm](https://github.com/mac-to
 tools/prepare.sh        # the C library (50 s)
 tools/build-libs.sh     # zlib, SQLite, zstd, bzip2, xz, ncurses, libffi and the libraries for Pillow
 tools/build-openssl.sh  # OpenSSL (20 s)
+tools/build-cxx.sh      # the C++ library, for wheels with C++ (15 s)
 tools/build.sh          # python3 (configure takes a minute the first time)
 tools/install.sh        # out/python3.bin and target/root: what goes on the Mac
 ```
@@ -52,7 +53,7 @@ says what it can have): each window is a `python3`, and File > Run File, or a fi
 leaves its prompt open. `app/icon.py` draws the icon, Python's logo in pixels.
 
 **Install Python 3.15** is MacBash's installer with `installer/product.h`. Python itself, with pip, is always installed; NumPy, Pillow, cffi, PyYAML,
-MarkupSafe and more utilities are there to choose. Python needs MacBash's shell and basic utilities, so they are always installed. The packages are as pip leaves them, so that `pip list` and `pip uninstall` know
+MarkupSafe, uv (from `../uv-classic-mac`, not chosen at first) and more utilities are there to choose. Python needs MacBash's shell and basic utilities, so they are always installed. The packages are as pip leaves them, so that `pip list` and `pip uninstall` know
 them. If MacBash is on the Mac already, it stays as it is and only what is missing is added, unless "Update MacBash too" is checked; else it is
 installed too. Both need the branch `python-app` of `brush-classic-mac` (`MACBASH` names its folder). The disk holds no SSH keys.
 

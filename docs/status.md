@@ -17,7 +17,7 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
   (ours) the Macintosh Toolbox, whose functions are called on the program's main thread, since Python itself runs in a preemptive task.
   Mac OS can call Python functions too (`tests/ctypes_check.py`). CPython's `test_ctypes`: 626 tests, one failure (it needs `_testcapi`);
   left out were two with strings of 32 MB, and one with 320 interpreters (3 at once work).
-- The disk's programs contain the paths of the computer that built them (`/Users/...`: `python3`, `_sysconfigdata__macos9_.py`, NumPy, and MacBash's Rust programs). Harmless on the Mac, but to be taken out before the disk is published.
+- What is built does not name this computer's folders (`-ffile-prefix-map` in `tools/mac-cc`; `tools/install.sh` rewrites how Python was built, and stops if a path is left; `tools/install-disk.py` lists files on the disk that have one).
 - The application Python in the Applications folder, and its installer (README.md). Tried in QEMU with Mac OS 9.2.1: on a Mac without MacBash;
   on one with the MacBash of 2026-12-27, whose 151 files were the same afterwards; and with "Update MacBash too".
 - Pillow 13.0.0 (`packages/pillow.*`): PNG, JPEG, WebP, TIFF (with LZW, Deflate, JPEG, Zstandard, LZMA and fax compression), GIF, BMP and
