@@ -1,22 +1,42 @@
 diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 --- a/runtime/libc/socket.c	2026-12-27 21:20:22
-+++ b/runtime/libc/socket.c	2026-12-27 21:20:22
-@@ -177,6 +177,14 @@
++++ b/runtime/libc/socket.c	2026-12-27 21:48:19
+@@ -158,8 +158,22 @@
+   struct apb a;
+ };
+ 
++#define OUTBUF 16384           /* bytes of sends that do not wait, not yet taken by the other end */
++#define NSEND 8                /* such sends at once (MacTCP takes 64) */
++
++/* With completions: the TCPSends of sends that do not wait, oldest first. */
++struct sendq {
++  struct apb a[NSEND];
++  wdsEntry wds[NSEND][3];
++  size_t len[NSEND];
++  int first, count;             /* the calls in progress: a[first], and those after it */
++  size_t at, used;              /* their bytes: used bytes of buf, a ring, up to at */
++  char buf[OUTBUF];
++};
++
+ struct inet {
+   struct stream conn;               /* the connection, or none (s 0) */
++  unsigned long long opening;       /* when its connect began */
+   struct stream pend[MAX_PENDING];  /* a listener's waiting streams (s 0: none) */
+   char taken[MAX_PENDING];          /* being accepted by a thread */
+   int npend;
+@@ -177,6 +191,11 @@
    StreamPtr us;
    volatile long lk;                 /* MP mode: the fields above */
    struct inet *next;                /* the live sockets (for exit) */
-+  struct apb snd;                   /* with completions: the TCPSend of a send that does not wait */
-+  int snd_posted;
++  struct sendq *out;                /* the sends that do not wait; NULL before the first */
 +  OSErr snd_err;                    /* how one ended: the next send tells it */
-+  char *out;                        /* its bytes, OUTBUF */
-+  wdsEntry snd_wds[2];
 +  int linger;                       /* LG_ (GLOCK) */
 +  unsigned long long linger_end;
 +  unsigned pass;                    /* linger_reap has looked at it */
    struct sock *k;
  };
  
-@@ -726,6 +734,15 @@
+@@ -726,6 +745,15 @@
    __mac_wait();
  }
  
@@ -32,7 +52,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
  static void wait_end(struct waiter *w) {
  #if defined(__powerpc__)
    if (w->listed)
-@@ -908,6 +925,7 @@
+@@ -908,6 +936,7 @@
  static int release_with(struct stream *t, struct apb **more, int nmore) {
    TCPiopb pb;
    int i, busy = !finished(&t->a);
@@ -40,7 +60,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (!t->s)
      return 1;
    /* once exit has begun, exit releases the stream (a section: exit waits
-@@ -917,24 +935,31 @@
+@@ -917,24 +946,31 @@
    for (i = 0; i < nmore; i++)
      busy |= !finished(more[i]);
    if (busy) {
@@ -82,7 +102,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    t->s = 0;
    t->buf = 0;
    net_leave();
-@@ -1147,6 +1172,17 @@
+@@ -1147,6 +1183,17 @@
    }
    if (!n->npend)
      return -1;
@@ -100,7 +120,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (k->port) {
      GLOCK();
      set_bound(k, 1);
-@@ -1268,7 +1304,10 @@
+@@ -1268,7 +1315,10 @@
        r = -1;
        break;
      }
@@ -112,7 +132,15 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    }
    wait_end(&w);
    if (r < 0)
-@@ -1362,7 +1401,10 @@
+@@ -1353,6 +1403,7 @@
+   k->peer_port = port;
+   k->connecting = 1;
+   TR(1, k, &n->conn.a);
++  n->opening = now_us();
+   start(&n->conn.a, TCPActiveOpen);
+   UNLOCK(n);
+   net_leave();
+@@ -1362,7 +1413,10 @@
    }
    wait_begin(&w, k);
    while (!finished(&n->conn.a) && !k->aborted)
@@ -124,7 +152,21 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    wait_end(&w);
    TR(2, k, n->conn.a.pb.t.ioResult);
    if (k->aborted && !finished(&n->conn.a)) {
-@@ -1401,12 +1443,118 @@
+@@ -1392,7 +1446,12 @@
+   err = n->conn.a.pb.t.ioResult;
+   if (err != noErr) {
+     release(&n->conn);
+-    k->error = errno = tcp_errno(err);
++    k->error = tcp_errno(err);
++    /* MacTCP says "terminated" both when the other end refuses and when it
++       does not answer for the 30 seconds of ulpTimeoutValue */
++    if (err == connectionTerminated && !k->aborted)
++      k->error = now_us() - n->opening > 28000000ULL ? ETIMEDOUT : ECONNREFUSED;
++    errno = k->error;
+     return -1;
+   }
+   k->host = n->conn.a.pb.t.csParam.open.localHost;
+@@ -1401,12 +1460,140 @@
    return 0;
  }
  
@@ -153,18 +195,25 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 +
 +#if defined(__powerpc__)
 +/* With completions: a send that must not wait. TCPSend ends only when the
-+   other end has taken the bytes, so they are copied, and one TCPSend at a
-+   time runs behind the program's back; until it ends, a further send gives
-+   EAGAIN and poll no POLLOUT. */
-+#define OUTBUF 16384
++   other end has taken the bytes, so they are copied, and the TCPSends run
++   behind the program's back, up to NSEND at a time with OUTBUF bytes; then a
++   further send gives EAGAIN and poll no POLLOUT. */
 +
-+/* Takes the result of the TCPSend in progress if it has ended (lk held). */
++/* Takes the results of the TCPSends that have ended (lk held). */
 +static void snd_harvest(struct inet *n) {
-+  if (n->snd_posted && finished(&n->snd)) {
-+    n->snd_posted = 0;
-+    if (n->snd.pb.t.ioResult != noErr)
-+      n->snd_err = n->snd.pb.t.ioResult;
++  struct sendq *q = n->out;
++  while (q && q->count && finished(&q->a[q->first])) {
++    if (q->a[q->first].pb.t.ioResult != noErr && n->snd_err == noErr)
++      n->snd_err = q->a[q->first].pb.t.ioResult;
++    q->used -= q->len[q->first];
++    q->first = (q->first + 1) % NSEND;
++    q->count--;
 +  }
++}
++
++/* Room for a send that is worth a POLLOUT (lk held). */
++static int snd_room(struct inet *n) {
++  return !n->out || (n->out->count < NSEND && n->out->used <= OUTBUF / 2);
 +}
 +
 +/* The error of a send that failed after its call had returned, once; 0 if
@@ -181,36 +230,51 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 +
 +static long send_behind(struct sock *k, const void *buf, size_t len) {
 +  struct inet *n = k->impl;
++  struct sendq *q;
++  size_t part;
++  int i;
 +  if (len == 0)
 +    return 0;
-+  if (len > OUTBUF)
-+    len = OUTBUF;
 +  LOCK(n);
 +  snd_harvest(n);
 +  if (snd_failed(k)) {
 +    UNLOCK(n);
 +    return -1;
 +  }
-+  if (n->snd_posted || (!n->out && !(n->out = malloc(OUTBUF)))) {
-+    errno = n->snd_posted ? EAGAIN : ENOBUFS;
++  if (!n->out && (n->out = calloc(1, sizeof *n->out)))
++    for (i = 0; i < NSEND; i++)
++      n->out->a[i].k = k;
++  q = n->out;
++  if (!q || q->count == NSEND || q->used == OUTBUF) {
++    errno = q ? EAGAIN : ENOBUFS;
 +    UNLOCK(n);
 +    return -1;
 +  }
-+  memcpy(n->out, buf, len);
-+  n->snd_wds[0].length = (uint16_t)len;
-+  n->snd_wds[0].ptr = (Ptr)n->out;
-+  n->snd_wds[1].length = 0;
-+  memset(&n->snd.pb.t.csParam, 0, sizeof n->snd.pb.t.csParam);
-+  n->snd.pb.t.tcpStream = n->conn.s;
-+  n->snd.pb.t.csParam.send.wdsPtr = (Ptr)n->snd_wds;
-+  n->snd.pb.t.csParam.send.pushFlag = 1;
-+  n->snd_posted = 1;
-+  start(&n->snd, TCPSend);
++  if (len > OUTBUF - q->used)
++    len = OUTBUF - q->used;
++  part = len > OUTBUF - q->at ? OUTBUF - q->at : len;
++  memcpy(q->buf + q->at, buf, part);
++  memcpy(q->buf, (const char *)buf + part, len - part);
++  i = (q->first + q->count) % NSEND;
++  q->wds[i][0].length = (uint16_t)part;
++  q->wds[i][0].ptr = (Ptr)q->buf + q->at;
++  q->wds[i][1].length = (uint16_t)(len - part); /* 0: the end of the list */
++  q->wds[i][1].ptr = (Ptr)q->buf;
++  q->wds[i][2].length = 0;
++  q->len[i] = len;
++  q->at = (q->at + len) % OUTBUF;
++  q->used += len;
++  q->count++;
++  memset(&q->a[i].pb.t.csParam, 0, sizeof q->a[i].pb.t.csParam);
++  q->a[i].pb.t.tcpStream = n->conn.s;
++  q->a[i].pb.t.csParam.send.wdsPtr = (Ptr)q->wds[i];
++  q->a[i].pb.t.csParam.send.pushFlag = 1;
++  start(&q->a[i], TCPSend);
 +  UNLOCK(n);
 +  return (long)len;
 +}
 +
-+/* Waits until a send behind has ended, before one that waits itself. */
++/* Waits until the sends behind have ended, before one that waits itself. */
 +static int send_settled(struct sock *k) {
 +  struct inet *n = k->impl;
 +  struct waiter w;
@@ -221,7 +285,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 +  for (;;) {
 +    LOCK(n);
 +    snd_harvest(n);
-+    busy = n->snd_posted;
++    busy = n->out->count;
 +    bad = !busy && snd_failed(k);
 +    UNLOCK(n);
 +    if (!busy || k->aborted)
@@ -244,7 +308,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (k->aborted) {
      errno = EBADF;
      return -1;
-@@ -1445,6 +1593,7 @@
+@@ -1445,6 +1632,7 @@
      }
      return (long)len;
    }
@@ -252,7 +316,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (!k->connected) {
      errno = k->connecting ? EAGAIN : ENOTCONN;
      return -1;
-@@ -1453,6 +1602,16 @@
+@@ -1453,6 +1641,16 @@
      errno = EPIPE;
      return -1;
    }
@@ -269,7 +333,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    while (sent < len) {
      TCPiopb pb;
      wdsEntry wds[2];
-@@ -1590,7 +1749,8 @@
+@@ -1590,7 +1788,8 @@
          errno = EAGAIN;
          break;
        }
@@ -279,7 +343,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
      }
      wait_end(&w);
      if (!have)
-@@ -1629,8 +1789,9 @@
+@@ -1629,8 +1828,9 @@
      UNLOCK(n);
      return (long)got;
    }
@@ -290,7 +354,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
      return -1;
    }
    if (len == 0)
-@@ -1692,7 +1853,8 @@
+@@ -1692,7 +1892,8 @@
        errno = EAGAIN;
        break;
      }
@@ -300,7 +364,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    }
    wait_end(&w);
    TR(10, k, r);
-@@ -1735,14 +1897,19 @@
+@@ -1735,14 +1936,23 @@
      if (!finished(&n->conn.a))
        return 0;
      __mac_sock_connected(k);
@@ -314,15 +378,18 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (ENGINE()) {
      LOCK(n);
      rcv_harvest(n);
--    r = k->wrshut ? 0 : POLLOUT;
 +#if defined(__powerpc__)
 +    snd_harvest(n);
 +#endif
-+    r = k->wrshut || n->snd_posted ? 0 : POLLOUT;
++#if defined(__powerpc__)
++    r = k->wrshut || !snd_room(n) ? 0 : POLLOUT;
++#else
+     r = k->wrshut ? 0 : POLLOUT;
++#endif
      if (n->inlen > n->inoff || n->eof || k->rdshut)
        r |= POLLIN;
      else
-@@ -1800,6 +1967,8 @@
+@@ -1800,6 +2010,8 @@
          tcp_abort(n->pend[i].s);
      return 0;
    }
@@ -331,7 +398,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (k->type == SOCK_STREAM && !k->connected) {
      errno = ENOTCONN;
      return -1;
-@@ -1846,6 +2015,101 @@
+@@ -1846,6 +2058,102 @@
      }
  }
  
@@ -379,8 +446,8 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 +  pass = __atomic_add_fetch(&passes, 1, __ATOMIC_RELAXED);
 +  for (;;) {
 +    struct sock *k;
-+    struct apb *more[3];
-+    int ok;
++    struct apb *more[2 + NSEND];
++    int ok, i, count = 2;
 +    GLOCK();
 +    for (n = live; n; n = n->next)
 +      if (n->linger == LG_WAITS && (int)(n->pass - pass) < 0) /* not one of a later pass: two threads may be here */
@@ -401,8 +468,9 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 +    k = n->k;
 +    more[0] = &n->rcv;
 +    more[1] = &n->closepb;
-+    more[2] = &n->snd;
-+    ok = release_with(&n->conn, more, 3);
++    for (i = 0; n->out && i < NSEND; i++)
++      more[count++] = &n->out->a[i];
++    ok = release_with(&n->conn, more, count);
 +    __atomic_sub_fetch(&lingering, 1, __ATOMIC_ACQ_REL);
 +    GLOCK();
 +    if (EXITING())
@@ -433,12 +501,13 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
  /* Releases the MacTCP streams of an IP socket. No other thread is in its
     calls any more (fd.c). */
  static void inet_close(struct sock *k) {
-@@ -1874,9 +2138,16 @@
+@@ -1874,9 +2182,17 @@
        if (!release(&n->pend[i]))
          ok = 0;
      if (n->conn.s) {
 -      struct apb *more[2];
-+      struct apb *more[3];
++      struct apb *more[2 + NSEND];
++      int count = 2;
        if (k->connected && !k->wrshut && !k->aborted)
          inet_shutdown(k, SHUT_WR);
 +#if defined(__powerpc__)
@@ -451,17 +520,18 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
        if (n->closing && !k->aborted) {
          /* Let MacTCP send what is left, for up to 10 seconds. */
          unsigned long long end = now_us() + 10000000ULL;
-@@ -1888,7 +2159,8 @@
+@@ -1888,7 +2204,9 @@
        }
        more[0] = &n->rcv;
        more[1] = &n->closepb;
 -      if (!release_with(&n->conn, more, 2))
-+    more[2] = &n->snd;
-+      if (!release_with(&n->conn, more, 3))
++      for (i = 0; n->out && i < NSEND; i++)
++        more[count++] = &n->out->a[i];
++      if (!release_with(&n->conn, more, count))
          ok = 0;
      }
    }
-@@ -1907,6 +2179,7 @@
+@@ -1907,6 +2225,7 @@
      k->leaked = 1;
      return;
    }
@@ -469,7 +539,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    free(n);
  }
  
-@@ -1921,6 +2194,10 @@
+@@ -1921,6 +2240,10 @@
    int i, again;
    if (!engine_used)
      return;
@@ -480,15 +550,12 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    /* 1. No thread starts a call, makes a stream, or frees a socket from now
       on (net_enter fails). Wake every waiter, so that threads in a wait
       (recv, accept, a graceful close) come back with an error; then wait
-@@ -1966,13 +2243,19 @@
-   do {
-     again = 0;
-     for (n = live; n; n = n->next) {
--      again |= !finished(&n->conn.a) || !finished(&n->rcv) || !finished(&n->closepb) ||
-+      again |= !finished(&n->conn.a) || !finished(&n->rcv) || !finished(&n->snd) || !finished(&n->closepb) ||
+@@ -1970,9 +2293,17 @@
                 !finished(&n->ur);
        for (i = 0; i < n->npend; i++)
          again |= !finished(&n->pend[i].a);
++      for (i = 0; n->out && i < NSEND; i++)
++        again |= !finished(&n->out->a[i]);
      }
 -    if (again)
 +    if (again) {
@@ -502,7 +569,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    } while (again && now_us() < end);
    for (n = live; n; n = n->next) {
      TCPiopb pb;
-@@ -2020,6 +2303,10 @@
+@@ -2020,6 +2351,10 @@
    struct inet *n = k->impl;
    memset(&in, 0, sizeof in);
    in.sin_family = AF_INET;
@@ -513,7 +580,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (peer) {
      if (!k->connected) {
        errno = ENOTCONN;
-@@ -2053,13 +2340,16 @@
+@@ -2053,6 +2388,9 @@
    int i;
    if (driver() < 0)
      return -1;
@@ -523,15 +590,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    k->impl = n = calloc(1, sizeof(struct inet));
    if (!n) {
      errno = ENOBUFS;
-     return -1;
-   }
-   n->k = k;
--  n->conn.a.k = n->closepb.k = n->rcv.k = n->ur.k = k;
-+  n->conn.a.k = n->closepb.k = n->rcv.k = n->snd.k = n->ur.k = k;
-   for (i = 0; i < MAX_PENDING; i++)
-     n->pend[i].a.k = k;
-   k->proto = &inet_proto;
-@@ -2116,7 +2406,15 @@
+@@ -2116,7 +2454,15 @@
  static int sock_close(void *obj) {
    struct sock *k = obj;
    k->proto->close(k);
@@ -547,9 +606,39 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    return 0;
  }
  
+@@ -2181,8 +2527,9 @@
+ static void sock_put(void *h) { __mac_fd_put(h); }
+ 
+ /* Gives a descriptor for a new socket, or -1. */
+-static int new_fd(struct sock *k, int nonblock) {
+-  int fd = __mac_fd_new(&sock_ops, k, O_RDWR | (nonblock ? O_NONBLOCK : 0));
++static int new_fd(struct sock *k, int flags) { /* SOCK_NONBLOCK, SOCK_CLOEXEC */
++  int fd = __mac_fd_new(&sock_ops, k,
++                        O_RDWR | (flags & SOCK_NONBLOCK ? O_NONBLOCK : 0) | (flags & SOCK_CLOEXEC ? O_CLOEXEC : 0));
+   if (fd < 0) {
+     k->proto->close(k);
+     sock_free(k);
+@@ -2219,7 +2566,7 @@
+     free(k);
+     return -1;
+   }
+-  return new_fd(k, (type & SOCK_NONBLOCK) != 0);
++  return new_fd(k, type);
+ }
+ 
+ /* Not available: fails with EOPNOTSUPP. */
+@@ -2298,7 +2645,7 @@
+     return -1;
+   }
+   sock_put(h);
+-  r = new_fd(c, (flags & SOCK_NONBLOCK) != 0);
++  r = new_fd(c, flags);
+   if (r >= 0 && a && len)
+     c->proto->name(c, 1, a, len);
+   return r;
 diff -ru a/runtime/libc/socket.h b/runtime/libc/socket.h
 --- a/runtime/libc/socket.h	2026-12-27 21:20:22
-+++ b/runtime/libc/socket.h	2026-12-27 21:20:22
++++ b/runtime/libc/socket.h	2026-12-27 21:48:19
 @@ -51,6 +51,7 @@
    volatile int cb;               /* completion routines running (they wake its waiters) */
    volatile int lclosed;          /* a listener that was shut down */

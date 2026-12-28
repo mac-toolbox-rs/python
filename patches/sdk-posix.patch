@@ -50,3 +50,15 @@
    got = 0;
    for (i = 0; i < count; i++) {
      if (p[i].revents & POLLNVAL) {
+@@ -850,8 +854,9 @@
+    waits for ever; other threads continue to run. */
+ int pause(void) {
+   struct timespec ts = {1, 0};
+-  for (;;)
+-    nanosleep(&ts, NULL);
++  while (nanosleep(&ts, NULL) == 0)
++    ;
++  return -1;                    /* EINTR: pthread_kill, or the thread is cancelled */
+ }
+ 
+ #if !defined(__powerpc__)       /* PowerPC: fork.c, spawn.c */

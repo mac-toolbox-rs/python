@@ -25,6 +25,7 @@ say() { grep -E "error|undefined|\*\*\*" -A5 make.log | cut -c1-300 | head -${LI
 make -k -j"${JOBS:-8}" ${1:+"$@"} libpython3.15.a > make.log 2>&1 || say
 # The program exports Python's API and the C library to the extension modules (tools/api.py).
 python3 "$ROOT/tools/api.py" libpython3.15.a api.new && { cmp -s api.new "$ROOT/out/python-api.json" || { cp api.new "$ROOT/out/python-api.json"; rm -f python.exe; }; }
+[ -z "$(find "$ROOT/target/lib" -name "*.a" -newer python.exe 2> /dev/null | head -1)" ] || rm -f python.exe # a new C library
 export MAC_LINK="$MAC_LINK --plugin-host $ROOT/out/python-api.json"
 make -k -j"${JOBS:-8}" ${1:+"$@"} python.exe >> make.log 2>&1 || say
 cp python.exe "$ROOT/out/python3.bin"
