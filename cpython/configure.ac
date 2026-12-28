@@ -376,6 +376,10 @@ then
 	*-*-wasi*)
 	    ac_sys_system=WASI
 	    ;;
+	*-*-macos9*)
+	    # Mac OS 9, with the C library of mac-sdk (POSIX over the Toolbox)
+	    ac_sys_system=MacOS9
+	    ;;
 	*)
 		# for now, limit cross builds to known configurations
 		MACHDEP="unknown"
@@ -848,6 +852,9 @@ if test "$cross_compiling" = yes; then
 		;;
 	wasm32-*-* | wasm64-*-*)
 		_host_ident=$host_cpu
+		;;
+	*-*-macos9*)
+		_host_ident=ppc
 		;;
 	*)
 		# for now, limit cross builds to known configurations
@@ -3707,7 +3714,7 @@ then
 	Emscripten*|WASI*)
 		LDSHARED='$(CC) -shared'
 		LDCXXSHARED='$(CXX) -shared';;
-	Linux*|GNU*|QNX*|VxWorks*|Haiku*)
+	Linux*|GNU*|QNX*|VxWorks*|Haiku*|MacOS9*)
 		LDSHARED='$(CC) -shared'
 		LDCXXSHARED='$(CXX) -shared';;
 	FreeBSD*)
@@ -8286,6 +8293,22 @@ AS_CASE([$ac_sys_system],
       [xxlimited],
       [xxlimited_35],
       [xxlimited_3_13],
+    )
+  ],
+  [MacOS9*], [
+    dnl fork() works only up to an exec, there is no shared memory, and no
+    dnl System Configuration framework, Tk or dbm.
+    PY_STDLIB_MOD_SET_NA(
+      [_ctypes],
+      [_dbm],
+      [_gdbm],
+      [_multiprocessing],
+      [_posixshmem],
+      [_remote_debugging],
+      [_scproxy],
+      [_tkinter],
+      [resource],
+      [syslog],
     )
   ],
   [PY_STDLIB_MOD_SET_NA([_scproxy])]

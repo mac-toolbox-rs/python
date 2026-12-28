@@ -96,9 +96,12 @@ mkgrent(PyObject *module, struct group *p)
 
 #define SET(i,val) PyStructSequence_SetItem(v, i, val)
     SET(setIndex++, PyUnicode_DecodeFSDefault(p->gr_name));
+#ifndef macintosh       /* no gr_passwd there */
     if (p->gr_passwd)
             SET(setIndex++, PyUnicode_DecodeFSDefault(p->gr_passwd));
-    else {
+    else
+#endif
+    {
             SET(setIndex++, Py_None);
             Py_INCREF(Py_None);
     }

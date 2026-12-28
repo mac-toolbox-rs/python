@@ -3107,7 +3107,9 @@ _Py_closerange(int first, int last)
 int
 _Py_GetTicksPerSecond(long *ticks_per_second)
 {
-#if defined(HAVE_SYSCONF) && defined(_SC_CLK_TCK)
+#if defined(macintosh)
+    *ticks_per_second = CLOCKS_PER_SEC;     // compat/compat.c has times()
+#elif defined(HAVE_SYSCONF) && defined(_SC_CLK_TCK)
     long value = sysconf(_SC_CLK_TCK);
     if (value < 1) {
         return -1;
@@ -3219,6 +3221,10 @@ _Py_strerror(int code)
 #ifndef NDEBUG
     // Make sure that strerror_r() writes a trailing null byte
     small_buffer[buflen - 1] = '#';
+#endif
+#ifdef macintosh        /* strerror_r is GNU's there */
+    extern int __xpg_strerror_r(int, char *, size_t);
+#  define strerror_r __xpg_strerror_r
 #endif
     int len = strerror_r(code, small_buffer, buflen);
     if (len == ERANGE) {

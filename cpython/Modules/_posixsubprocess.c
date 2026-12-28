@@ -63,6 +63,11 @@
 # endif
 #endif
 
+#ifdef macintosh
+/* There is no folder of open files: opendir(FD_DIR) fails, and this is not called. */
+# define dirfd(dirp) (-1)
+#endif
+
 #if defined(__FreeBSD__) || (defined(__APPLE__) && defined(__MACH__)) || defined(__DragonFly__)
 # define FD_DIR "/dev/fd"
 #else

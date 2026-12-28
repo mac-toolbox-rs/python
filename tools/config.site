@@ -1,0 +1,27 @@
+# What Python's configure cannot find out here, since it cannot run a program on Mac OS 9.
+ac_cv_file__dev_ptmx=no
+ac_cv_file__dev_ptc=no
+ac_cv_buggy_getaddrinfo=no
+ac_cv_have_long_long_format=yes
+ac_cv_working_tzset=yes
+ac_cv_little_endian_double=no
+ac_cv_big_endian_double=yes
+ac_cv_mixed_endian_double=no
+ac_cv_pthread_is_default=yes
+ac_cv_pthread_system_supported=no
+ac_cv_posix_semaphores_enabled=no
+ac_cv_broken_sem_getvalue=yes
+ac_cv_wchar_t_signed=yes
+ac_cv_rshift_extends_sign=yes
+ac_cv_computed_gotos=yes
+ac_cv_broken_nice=no
+ac_cv_broken_poll=no
+ac_cv_tanh_preserves_zero_sign=yes
+# The header is there, the function is not.
+ac_cv_header_glob_h=no
+ac_cv_header_utmp_h=no
+# Declared, but not in the C library: configure only looks at the header for these.
+ac_cv_func_setgroups=no
+ac_cv_func_dirfd=no
+ac_cv_func_fdopendir=no
+ac_cv_func_fdatasync=no

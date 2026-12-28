@@ -68,6 +68,10 @@ _Py_EnterRecursiveCallUnchecked(PyThreadState *tstate)
     }
 }
 
+#ifdef macintosh
+#  include <macstack.h>
+#endif
+
 #if defined(_Py_LINKER_THREAD_STACK_SIZE)
 #  define Py_C_STACK_SIZE _Py_LINKER_THREAD_STACK_SIZE
 #elif defined(__s390x__)
@@ -170,6 +174,11 @@ hardware_stack_limits(uintptr_t *base, uintptr_t *top, uintptr_t sp)
     size_t stack_size = pthread_get_stacksize_np(this_thread);
     *top = (uintptr_t)stack_addr;
     *base = ((uintptr_t)stack_addr) - stack_size;
+#elif defined(macintosh)
+    /* Mac OS 9: the C library knows how much of this thread's stack is left. */
+    size_t left = __mac_stack_free();
+    *top = _Py_SIZE_ROUND_UP(sp + 8*sizeof(void*), SYSTEM_PAGE_SIZE);
+    *base = left ? sp - left : *top - 0x10000;
 #else
 #  if (defined(HAVE_PTHREAD_GETATTR_NP) || defined(_Py_HAVE_PTHREAD_ATTR_GET_NP)) \
         && !defined(_AIX) && !defined(__NetBSD__)

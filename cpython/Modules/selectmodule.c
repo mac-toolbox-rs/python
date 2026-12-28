@@ -72,6 +72,10 @@ extern void bzero(void *, int);
 #  define SOCKET int
 #endif
 
+#if defined(macintosh) && defined(HAVE_SYS_SELECT_H)
+#  include <sys/select.h>       // <sys/types.h> does not bring fd_set there
+#endif
+
 // WASI SDK 16 does not have POLLPRIO, define as no-op
 #if defined(__wasi__) && !defined(POLLPRI)
 #  define POLLPRI 0

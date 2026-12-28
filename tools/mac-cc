@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""mac-cc ARGS...: clang for Mac OS 9 as a Unix makefile or configure script calls it. With -c it compiles; else it
+compiles the sources and links them with the objects and archives, with pef-ld:
+  - to a program (MacBinary), or
+  - with -shared, to a bare PEF file that dlopen loads: an extension module of Python. It takes the C library and
+    Python's API from the program (PY_API, an import index that tools/api.py writes), and exports its PyInit_ function.
+-L and -l find archives; a library that is nowhere (-lm) is taken to be in the C library. MAC_LINK has more words for
+pef-ld (--size ...). As mac-c++ it is clang++."""
+import os, pathlib, shlex, subprocess, sys, tempfile
+root = pathlib.Path(__file__).resolve().parent.parent
+projects = pathlib.Path(os.environ.get('CLASSIC_MAC_PROJECTS', root.parent))
+build = pathlib.Path(os.environ.get('LLVM_BUILD', projects / 'clang-retro-llvm/build'))
+sdk = pathlib.Path(os.environ.get('MAC_SDK', root / 'target/sdk')); library = pathlib.Path(os.environ.get('MAC_LIB', root / 'target/lib'))
+unwind = os.environ.get('MAC_UNWIND', str(projects / 'toolchain-macos9/test-programs/rust-std/clib/gc/ppc'))
+a = sys.argv[1:]; plus = pathlib.Path(sys.argv[0]).name == 'mac-c++'
+
+def compile(words):
+    return subprocess.run([build / ('bin/clang' + '++' * plus), '--target=powerpc-apple-macos9', '-Xclang', '-mcmodel=large', '-ffunction-sections', '-fdata-sections',
+        '-isystem', library / 'include', '-isystem', sdk / 'include', *words]).returncode
+
+if '-v' in a and any(x.endswith(('.o', '.a')) for x in a): a.remove('-v')
+if {'-c', '-E', '-S', '-M', '-MM', '--version', '-v', '-V', '-dumpmachine', '-dumpversion', '-print-search-dirs', '-print-multiarch', '--print-multiarch'} & set(a) or not a:
+    sys.exit(compile(a))
+out = a[a.index('-o') + 1] if '-o' in a else 'a.out'; shared = '-shared' in a
+with tempfile.TemporaryDirectory() as tmp:
+    sources = [x for x in a if x.endswith(('.c', '.S', '.s', '.cc', '.cpp', '.cxx')) and os.path.exists(x)]
+    folders = [x[2:] or a[i + 1] for i, x in enumerate(a) if x.startswith('-L')]
+    flags, skip = [], False
+    for x in a:
+        if skip: skip = False; continue
+        if x in ('-o', '-L'): skip = True; continue
+        if x not in sources and x != '-shared' and not x.startswith(('-l', '-L', '-Wl')) and not (x.endswith(('.o', '.a')) and x[0] != '-'): flags.append(x)
+    files = []
+    for x in a:
+        if x in sources:
+            o = f'{tmp}/{len(files)}.o'
+            if compile([*flags, '-c', x, '-o', o]): sys.exit(1)
+            files.append(o)
+        elif x.endswith(('.o', '.a')) and x != out: files.append(x)
+        elif x.startswith('-l'):
+            files += [f for f in (f'{d}/lib{x[2:]}.a' for d in folders) if os.path.exists(f)][:1]
+    link = [os.environ.get('PEF_LD', projects / 'brush-classic-mac/host/pef-ld'), *shlex.split(os.environ.get('MAC_LINK', '--size 8192')), '--map', out + '.map']
+    name = pathlib.Path(out).name; imports = ['--imports', sdk / 'tools/link/imports.json']
+    if shared:
+        nm = subprocess.run([build / 'bin/llvm-nm', '--defined-only', '-g', '-j', *files], capture_output=True, text=True).stdout.split()
+        exports = sorted({w.lstrip('.') for w in nm if w.lstrip('.').startswith(('PyInit_', 'PyModExport_'))})
+        link += ['--shared', '-o', f'{tmp}/x.bin', '--pef', out, *(y for w in exports for y in ('--export', w)), '--imports', os.environ.get('PY_API', root / 'out/python-api.json'),
+          *imports, '--name', name[:31], *files, f'-L{library}/ppc', '-lmacrt']
+    else:
+        link += ['-o', out, '--pef', out + '.pef', '--entry', '__crt_main', *imports, '--name', name, '--background-only', *files,
+          f'-L{library}/ppc', f'-L{unwind}', '-lunwind', '-lmacconsole', '-lmacos', '-lc', '-lmacrt']
+    sys.exit(subprocess.run(link).returncode)

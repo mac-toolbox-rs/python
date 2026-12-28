@@ -35,6 +35,14 @@ extern "C" {
 #endif
 
 
+/* Mac OS 9 has POSIX threads, and its headers do not say so. <signal.h> comes
+   first: with the macro it would declare pthread_kill in another way. */
+#if !defined(_POSIX_THREADS) && defined(macintosh)
+#  include <signal.h>
+#  include <pthread.h>
+#  define _POSIX_THREADS 1
+#endif
+
 #if defined(_POSIX_THREADS) || defined(HAVE_PTHREAD_STUBS)
 #  define _USE_PTHREADS
 #endif
