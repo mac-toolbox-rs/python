@@ -28,3 +28,9 @@ ac_cv_func_fdatasync=no
 # These are in the library, and only say that they do not work.
 ac_cv_func_sigaltstack=no
 ac_cv_func_socketpair=no
+ac_cv_func_alarm=no
+ac_cv_func_link=no
+ac_cv_func_linkat=no
+ac_cv_func_symlink=no
+ac_cv_func_symlinkat=no
+ac_cv_func_chroot=no

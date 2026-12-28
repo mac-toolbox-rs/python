@@ -904,7 +904,7 @@ fsencode, fsdecode = _fscodec()
 del _fscodec
 
 # Supply spawn*() (probably only for Unix)
-if _exists("fork") and not _exists("spawnv") and _exists("execv"):
+if (_exists("fork") or sys.platform == "macos9") and not _exists("spawnv") and _exists("execv"):
 
     P_WAIT = 0
     P_NOWAIT = P_NOWAITO = 1
@@ -921,7 +921,17 @@ if _exists("fork") and not _exists("spawnv") and _exists("execv"):
             raise TypeError('argv must be a tuple or a list')
         if not args or not args[0]:
             raise ValueError('argv first element cannot be empty')
-        pid = fork()
+        if sys.platform == "macos9":
+            # No fork there.  A program that is not found gives 127, as below.
+            start = posix_spawnp if func in (execvp, execvpe) else posix_spawn
+            try:
+                pid = start(file, args, environ if env is None else env)
+            except OSError:
+                if mode == P_NOWAIT:
+                    raise
+                return 127
+        else:
+            pid = fork()
         if not pid:
             # Child
             try:
