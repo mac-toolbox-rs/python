@@ -773,6 +773,10 @@ child_exec(char *const exec_array[],
 #endif
 
 #ifdef HAVE_SETSID
+#ifdef macintosh        /* no sessions and no process groups there */
+    call_setsid = 0;
+    pgid_to_set = -1;
+#endif
     if (call_setsid)
         POSIX_CALL(setsid());
 #endif
@@ -951,7 +955,9 @@ do_fork_exec(char *const exec_array[],
          * This call may not be async-signal-safe but neither is calling
          * back into Python.  The user asked us to use hope as a strategy
          * to avoid deadlock... */
+#ifndef macintosh       /* the child is this thread, with this memory: the parent would have it reset */
         PyOS_AfterFork_Child();
+#endif
     }
 
     child_exec(exec_array, argv, envp, cwd,

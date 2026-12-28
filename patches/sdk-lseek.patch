@@ -1,0 +1,21 @@
+--- a/runtime/libc/fd.c
++++ b/runtime/libc/fd.c
+@@ -1169,17 +1169,7 @@
+   if (err == noErr && (offset > 0x7FFFFFFF - pos || pos + offset < 0))
+     err = 1;
+   if (err == noErr) {
+-    pos += (long)offset;
+-    if (pos > eof) {
+-      if ((o->flags & O_ACCMODE) == O_RDONLY) {
+-        err = 1;
+-      } else {
+-        memset(&pb, 0, sizeof pb);
+-        pb.ioParam.ioRefNum = o->ref;
+-        pb.ioParam.ioMisc = (Ptr)pos;
+-        err = FMPB(PBSetEOFSync, &pb);
+-      }
+-    }
++    pos += (long)offset; /* past the end too: a write there makes the file longer (file_io1) */
+   }
+   EUNLOCK(o);
+   if (err == noErr)

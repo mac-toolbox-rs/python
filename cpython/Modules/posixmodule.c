@@ -17830,8 +17830,10 @@ static PyMethodDef posix_methods[] = {
     OS_EXECVE_METHODDEF
     OS_SPAWNV_METHODDEF
     OS_SPAWNVE_METHODDEF
+#ifndef macintosh   /* its fork() shares all memory with the "child": of no use to Python code */
     OS_FORK1_METHODDEF
     OS_FORK_METHODDEF
+#endif
     OS_REGISTER_AT_FORK_METHODDEF
     OS_SCHED_GET_PRIORITY_MAX_METHODDEF
     OS_SCHED_GET_PRIORITY_MIN_METHODDEF
@@ -17849,7 +17851,9 @@ static PyMethodDef posix_methods[] = {
     OS_PTSNAME_METHODDEF
     OS_OPENPTY_METHODDEF
     OS_LOGIN_TTY_METHODDEF
+#ifndef macintosh
     OS_FORKPTY_METHODDEF
+#endif
     OS_GETEGID_METHODDEF
     OS_GETEUID_METHODDEF
     OS_GETGID_METHODDEF
