@@ -1,6 +1,6 @@
 diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 --- a/runtime/libc/socket.c	2026-12-27 19:42:52
-+++ b/runtime/libc/socket.c	2026-12-27 20:09:51
++++ b/runtime/libc/socket.c	2026-12-27 20:52:55
 @@ -177,6 +177,14 @@
    StreamPtr us;
    volatile long lk;                 /* MP mode: the fields above */
@@ -16,7 +16,75 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    struct sock *k;
  };
  
-@@ -1401,12 +1409,118 @@
+@@ -908,6 +916,7 @@
+ static int release_with(struct stream *t, struct apb **more, int nmore) {
+   TCPiopb pb;
+   int i, busy = !finished(&t->a);
++  OSErr err;
+   if (!t->s)
+     return 1;
+   /* once exit has begun, exit releases the stream (a section: exit waits
+@@ -917,24 +926,31 @@
+   for (i = 0; i < nmore; i++)
+     busy |= !finished(more[i]);
+   if (busy) {
+-    tcp_abort(t->s);
+-    if (!settle(&t->a, 5000)) {
++    /* An abort just after a call has started can come before Open Transport
++       has begun the call, and then does nothing (a passive open would wait
++       for ever, and keep its port): so again until they have ended. */
++    unsigned long long end = now_us() + 5000000ULL;
++    do {
++      tcp_abort(t->s);
++      busy = !settle(&t->a, 5);
++      for (i = 0; i < nmore && !busy; i++)
++        busy = !settle(more[i], 5);
++    } while (busy && now_us() < end && !EXITING());
++    if (busy) {
+       __mac_sock_streams[3]++;
+       net_leave();
+       return 0;
+     }
+-    for (i = 0; i < nmore; i++)
+-      if (!settle(more[i], 5000)) {
+-        __mac_sock_streams[3]++;
+-        net_leave();
+-        return 0;
+-      }
+   }
+   memset(&pb, 0, sizeof pb);
+   pb.tcpStream = t->s;
+-  if (call(&pb, TCPRelease) == noErr)
++  err = call(&pb, TCPRelease);
++  if (err == noErr)
+     __mac_sock_streams[0]--;
+-  free(t->buf);
++  if (err == noErr || err == invalidStreamPtr)
++    free(t->buf);               /* else the driver may use it still */
++  else
++    __mac_sock_streams[3]++;
+   t->s = 0;
+   t->buf = 0;
+   net_leave();
+@@ -1147,6 +1163,17 @@
+   }
+   if (!n->npend)
+     return -1;
++  /* The passive opens begin at interrupt time: until they have, a
++     connection to the port is reset. */
++  {
++    unsigned long long end = now_us() + 1000000ULL;
++    for (i = 0; i < n->npend; i++) {
++      TCPStatusPB st;
++      while (!finished(&n->pend[i].a) && status(n->pend[i].s, &st) == noErr && st.connectionState != TCPSListen &&
++             now_us() < end && !EXITING())
++        settle(&n->pend[i].a, 1);
++    }
++  }
+   if (k->port) {
+     GLOCK();
+     set_bound(k, 1);
+@@ -1401,12 +1428,118 @@
    return 0;
  }
  
@@ -136,7 +204,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (k->aborted) {
      errno = EBADF;
      return -1;
-@@ -1445,6 +1559,7 @@
+@@ -1445,6 +1578,7 @@
      }
      return (long)len;
    }
@@ -144,7 +212,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (!k->connected) {
      errno = k->connecting ? EAGAIN : ENOTCONN;
      return -1;
-@@ -1453,6 +1568,16 @@
+@@ -1453,6 +1587,16 @@
      errno = EPIPE;
      return -1;
    }
@@ -161,7 +229,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    while (sent < len) {
      TCPiopb pb;
      wdsEntry wds[2];
-@@ -1629,8 +1754,9 @@
+@@ -1629,8 +1773,9 @@
      UNLOCK(n);
      return (long)got;
    }
@@ -172,7 +240,17 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
      return -1;
    }
    if (len == 0)
-@@ -1742,7 +1868,10 @@
+@@ -1735,14 +1880,19 @@
+     if (!finished(&n->conn.a))
+       return 0;
+     __mac_sock_connected(k);
+-    return k->error ? POLLOUT | POLLERR : POLLOUT;
++    if (k->error)
++      return POLLOUT | POLLERR;
++    /* connected: go on, so that a wait for bytes starts to read */
+   }
+   if (!k->connected)
+     return k->error ? POLLERR : POLLOUT | POLLHUP;
    if (ENGINE()) {
      LOCK(n);
      rcv_harvest(n);
@@ -184,7 +262,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
      if (n->inlen > n->inoff || n->eof || k->rdshut)
        r |= POLLIN;
      else
-@@ -1800,6 +1929,8 @@
+@@ -1800,6 +1950,8 @@
          tcp_abort(n->pend[i].s);
      return 0;
    }
@@ -193,7 +271,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (k->type == SOCK_STREAM && !k->connected) {
      errno = ENOTCONN;
      return -1;
-@@ -1846,6 +1977,101 @@
+@@ -1846,6 +1998,101 @@
      }
  }
  
@@ -245,7 +323,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
 +    int ok;
 +    GLOCK();
 +    for (n = live; n; n = n->next)
-+      if (n->linger == LG_WAITS && n->pass != pass)
++      if (n->linger == LG_WAITS && (int)(n->pass - pass) < 0) /* not one of a later pass: two threads may be here */
 +        break;
 +    if (n) {
 +      n->linger = LG_TAKEN;
@@ -295,7 +373,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
  /* Releases the MacTCP streams of an IP socket. No other thread is in its
     calls any more (fd.c). */
  static void inet_close(struct sock *k) {
-@@ -1874,9 +2100,16 @@
+@@ -1874,9 +2121,16 @@
        if (!release(&n->pend[i]))
          ok = 0;
      if (n->conn.s) {
@@ -313,7 +391,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
        if (n->closing && !k->aborted) {
          /* Let MacTCP send what is left, for up to 10 seconds. */
          unsigned long long end = now_us() + 10000000ULL;
-@@ -1888,7 +2121,8 @@
+@@ -1888,7 +2142,8 @@
        }
        more[0] = &n->rcv;
        more[1] = &n->closepb;
@@ -323,7 +401,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
          ok = 0;
      }
    }
-@@ -1907,6 +2141,7 @@
+@@ -1907,6 +2162,7 @@
      k->leaked = 1;
      return;
    }
@@ -331,7 +409,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    free(n);
  }
  
-@@ -1921,6 +2156,10 @@
+@@ -1921,6 +2177,10 @@
    int i, again;
    if (!engine_used)
      return;
@@ -342,7 +420,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    /* 1. No thread starts a call, makes a stream, or frees a socket from now
       on (net_enter fails). Wake every waiter, so that threads in a wait
       (recv, accept, a graceful close) come back with an error; then wait
-@@ -1966,7 +2205,7 @@
+@@ -1966,13 +2226,19 @@
    do {
      again = 0;
      for (n = live; n; n = n->next) {
@@ -351,7 +429,20 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
                 !finished(&n->ur);
        for (i = 0; i < n->npend; i++)
          again |= !finished(&n->pend[i].a);
-@@ -2020,6 +2259,10 @@
+     }
+-    if (again)
++    if (again) {
+       __mac_wait();
++      /* an abort can have come too early (release_with) */
++      for (n = live; n; n = n->next)
++        for (i = 0; i < n->npend; i++)
++          if (n->pend[i].s && !finished(&n->pend[i].a))
++            tcp_abort(n->pend[i].s);
++    }
+   } while (again && now_us() < end);
+   for (n = live; n; n = n->next) {
+     TCPiopb pb;
+@@ -2020,6 +2286,10 @@
    struct inet *n = k->impl;
    memset(&in, 0, sizeof in);
    in.sin_family = AF_INET;
@@ -362,7 +453,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    if (peer) {
      if (!k->connected) {
        errno = ENOTCONN;
-@@ -2053,13 +2296,16 @@
+@@ -2053,13 +2323,16 @@
    int i;
    if (driver() < 0)
      return -1;
@@ -380,7 +471,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
    for (i = 0; i < MAX_PENDING; i++)
      n->pend[i].a.k = k;
    k->proto = &inet_proto;
-@@ -2116,7 +2362,15 @@
+@@ -2116,7 +2389,15 @@
  static int sock_close(void *obj) {
    struct sock *k = obj;
    k->proto->close(k);
@@ -398,7 +489,7 @@ diff -ru a/runtime/libc/socket.c b/runtime/libc/socket.c
  
 diff -ru a/runtime/libc/socket.h b/runtime/libc/socket.h
 --- a/runtime/libc/socket.h	2026-12-27 19:42:52
-+++ b/runtime/libc/socket.h	2026-12-27 20:09:51
++++ b/runtime/libc/socket.h	2026-12-27 20:52:55
 @@ -51,6 +51,7 @@
    volatile int cb;               /* completion routines running (they wake its waiters) */
    volatile int lclosed;          /* a listener that was shut down */

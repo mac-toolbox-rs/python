@@ -280,6 +280,23 @@ def _stat(fn):
 def _islink(fn):
     return fn.is_symlink() if isinstance(fn, os.DirEntry) else os.path.islink(fn)
 
+def _copy_mac_parts(src, dst):
+    """Copies what a Mac file has beside its data: the resource fork, which a
+    program needs to start, and the Finder's type and creator."""
+    src, dst = os.fsencode(src), os.fsencode(dst)
+    rsrc = b"/..namedfork/rsrc"
+    try:
+        info = posix._finder_info(src)
+        with open(src + rsrc, 'rb') as fsrc:
+            first = fsrc.read(COPY_BUFSIZE)
+            if first:
+                with open(dst + rsrc, 'wb') as fdst:
+                    fdst.write(first)
+                    copyfileobj(fsrc, fdst)
+    except OSError:
+        return  # not a file of a Mac volume
+    posix._finder_info(dst, info)
+
 def copyfile(src, dst, *, follow_symlinks=True):
     """Copy data from src to dst in the most efficient way possible.
 
@@ -349,6 +366,9 @@ def copyfile(src, dst, *, follow_symlinks=True):
                     raise FileNotFoundError(f'Directory does not exist: {dst}') from e
                 else:
                     raise
+
+        if sys.platform == "macos9":
+            _copy_mac_parts(src, dst)
 
     return dst
 

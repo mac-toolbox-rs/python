@@ -16108,6 +16108,9 @@ os_cpu_count_impl(PyObject *module)
 #elif defined(__hpux)
     ncpu = mpctl(MPC_GETNUMSPUS, NULL, NULL);
 
+#elif defined(macintosh)
+    ncpu = sysconf(84); /* _SC_NPROCESSORS_ONLN, which the header lacks */
+
 #elif defined(HAVE_SYSCONF) && defined(_SC_NPROCESSORS_ONLN)
     ncpu = sysconf(_SC_NPROCESSORS_ONLN);
 
@@ -17780,7 +17783,44 @@ os__emscripten_log_impl(PyObject *module, const char *arg)
 #endif /* __EMSCRIPTEN__ */
 
 
+#ifdef macintosh
+#include <macfile.h>
+
+/* What the Finder keeps for a file (its type, creator and flags), for shutil. */
+static PyObject *
+mac_finder_info(PyObject *Py_UNUSED(module), PyObject *args)
+{
+    PyObject *path;
+    char info[16];
+    Py_buffer set = {0};
+    int r;
+
+    if (!PyArg_ParseTuple(args, "O&|y*:_finder_info", PyUnicode_FSConverter, &path, &set))
+        return NULL;
+    if (set.obj != NULL && set.len != sizeof(info)) {
+        PyErr_SetString(PyExc_ValueError, "the Finder's information has 16 bytes");
+        r = 1;
+    }
+    else {
+        r = set.obj != NULL ? mac_set_finder_info(PyBytes_AS_STRING(path), set.buf)
+                            : mac_get_finder_info(PyBytes_AS_STRING(path), info);
+        if (r < 0)
+            PyErr_SetFromErrnoWithFilename(PyExc_OSError, PyBytes_AS_STRING(path));
+    }
+    Py_DECREF(path);
+    if (set.obj != NULL) {
+        PyBuffer_Release(&set);
+        return r ? NULL : Py_NewRef(Py_None);
+    }
+    return r ? NULL : PyBytes_FromStringAndSize(info, sizeof(info));
+}
+#endif
+
 static PyMethodDef posix_methods[] = {
+#ifdef macintosh
+    {"_finder_info", mac_finder_info, METH_VARARGS,
+     PyDoc_STR("_finder_info(path[, info]): gives or sets the 16 bytes that the Finder keeps for a file.")},
+#endif
     OS_STAT_METHODDEF
     OS_STATX_METHODDEF
     OS_ACCESS_METHODDEF

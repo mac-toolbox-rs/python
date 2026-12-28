@@ -1,0 +1,20 @@
+--- a/runtime/libc/dir.c
++++ b/runtime/libc/dir.c
+@@ -355,7 +355,7 @@
+     else                        /* a volume */
+       len = __mac_posix_name(name, posix, sizeof posix);
+     if (at < len + 1) {
+-      errno = ERANGE;
++      errno = ENAMETOOLONG; /* no larger buf helps */
+       return NULL;
+     }
+     memcpy(path + (at -= len), posix, len);
+@@ -373,7 +373,7 @@
+         size_t n = strlen(user);
+         at += 5;                /* "/Unix" */
+         if (at < n + 6) {
+-          errno = ERANGE;
++          errno = ENAMETOOLONG; /* no larger buf helps */
+           return NULL;
+         }
+         memcpy(path + (at -= n), user, n);

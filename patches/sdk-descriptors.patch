@@ -1,0 +1,25 @@
+--- a/runtime/libc/macos.h
++++ b/runtime/libc/macos.h
+@@ -352,7 +352,11 @@
+ void __mac_wait(void);
+ 
+ /* The descriptors that a program can have open (fd.c). */
++#if defined(__powerpc__)
++#define MAC_NFD 256
++#else
+ #define MAC_NFD 64
++#endif
+ 
+ /* pthread_kill (threadsig.c). A wait asks __mac_thread_signal: it runs the
+    handlers of the signals for this thread and gives 1, with EINTR. */
+--- a/runtime/libc/posix.c
++++ b/runtime/libc/posix.c
+@@ -328,7 +328,7 @@
+    and sleeps on it, until a socket's state changes or the time is up: the
+    wait needs nothing from the main thread (it may be slow while the main
+    thread computes: socket.c, "Stalls"). */
+-#define TASK_POLL_MAX 64
++#define TASK_POLL_MAX MAC_NFD
+ static int task_poll(struct pollfd *fds, nfds_t n, int timeout) {
+   void *h[TASK_POLL_MAX], *obj[TASK_POLL_MAX];
+   const struct __mac_fd_ops *ops[TASK_POLL_MAX];
