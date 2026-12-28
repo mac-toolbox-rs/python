@@ -15,6 +15,12 @@ export PANEL_CFLAGS=$CURSES_CFLAGS PANEL_LIBS="-lpanelw -lncursesw"
 export MAC_LINK="${MAC_LINK:---main-task --stack 1048576 --size 32768 --min-size 16384}"
 cd "$b"
 [ -f Makefile ] || "$ROOT/cpython/configure" --host=powerpc-apple-macos9 --build=aarch64-apple-darwin --with-build-python="$HOST_PYTHON" \
-  -C --prefix=/usr --disable-test-modules --without-ensurepip --with-pkg-config=no --disable-ipv6 --without-readline --without-frame-pointers OPT="-DNDEBUG -O2 -Wall" \
+  -C --prefix=/usr --disable-test-modules --without-ensurepip --with-pkg-config=no --disable-ipv6 --with-openssl="$ROOT/target/deps" --with-ssl-default-suites=openssl --without-readline --without-frame-pointers OPT="-DNDEBUG -O2 -Wall" \
   --with-tzpath=/usr/share/zoneinfo > configure.log 2>&1 || { tail -30 configure.log; exit 1; }
-make -k -j"${JOBS:-8}" "${@:-python.exe}" > make.log 2>&1 || { grep -E "error|undefined|\*\*\*" -A5 make.log | head -${LINES_SHOWN:-70}; exit 1; }
+say() { grep -E "error|undefined|\*\*\*" -A5 make.log | cut -c1-300 | head -${LINES_SHOWN:-70}; exit 1; }
+make -k -j"${JOBS:-8}" ${1:+"$@"} libpython3.15.a > make.log 2>&1 || say
+# The program exports Python's API and the C library to the extension modules (tools/api.py).
+python3 "$ROOT/tools/api.py" libpython3.15.a api.new && { cmp -s api.new "$ROOT/out/python-api.json" || { cp api.new "$ROOT/out/python-api.json"; rm -f python.exe; }; }
+export MAC_LINK="$MAC_LINK --plugin-host $ROOT/out/python-api.json"
+make -k -j"${JOBS:-8}" ${1:+"$@"} python.exe >> make.log 2>&1 || say
+cp python.exe "$ROOT/out/python3.bin"

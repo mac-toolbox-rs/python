@@ -36,6 +36,9 @@
 
 /* The POSIX spec requires that use of pthread_attr_setstacksize
    be conditional on _POSIX_THREAD_ATTR_STACKSIZE being defined. */
+#if defined(macintosh) && !defined(_POSIX_THREAD_ATTR_STACKSIZE)
+#define _POSIX_THREAD_ATTR_STACKSIZE 1  /* it can be set there, and the headers do not say so */
+#endif
 #ifdef _POSIX_THREAD_ATTR_STACKSIZE
 #ifndef THREAD_STACK_SIZE
 #define THREAD_STACK_SIZE       0       /* use default stack size */

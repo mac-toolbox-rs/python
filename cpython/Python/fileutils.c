@@ -3196,6 +3196,10 @@ _Py_strerror(int code)
 #  endif
 #endif
 
+#ifdef macintosh       // its strerror_r is GNU's with _GNU_SOURCE
+#  define Py_STRERROR_R_GNU
+#endif
+
 #ifdef Py_STRERROR_R_GNU
     // Implementation for the GNU flavor of strerror_r()
 
@@ -3221,10 +3225,6 @@ _Py_strerror(int code)
 #ifndef NDEBUG
     // Make sure that strerror_r() writes a trailing null byte
     small_buffer[buflen - 1] = '#';
-#endif
-#ifdef macintosh        /* strerror_r is GNU's there */
-    extern int __xpg_strerror_r(int, char *, size_t);
-#  define strerror_r __xpg_strerror_r
 #endif
     int len = strerror_r(code, small_buffer, buflen);
     if (len == ERANGE) {
