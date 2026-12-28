@@ -5,6 +5,7 @@
 #include "pycore_parking_lot.h"
 #include "pycore_pyerrors.h"      // _Py_FatalErrorFormat
 #include "pycore_pystate.h"       // _PyThreadState_GET
+#include "pycore_runtime.h"       // _PyRuntime
 #include "pycore_semaphore.h"     // _PySemaphore
 #include "pycore_time.h"          // _PyTime_Add()
 
@@ -194,6 +195,36 @@ _PySemaphore_Wait(_PySemaphore *sema, PyTime_t timeout)
     pthread_mutex_lock(&sema->mutex);
     int err = 0;
     if (sema->counter == 0) {
+#if defined(macintosh)
+        // Mac OS 9: a signal does not end a wait for a condition variable.
+        // The main thread, which runs the handlers, looks for one after each
+        // tenth of a second.
+        const PyTime_t slice = 100 * 1000 * 1000;
+        int main_thread = _Py_IsMainThread();
+        PyTime_t now, end = 0;
+        (void)PyTime_TimeRaw(&now);
+        if (timeout >= 0) {
+            end = _PyTime_Add(now, timeout);
+        }
+        while (sema->counter == 0) {
+            int last = !main_thread || (timeout >= 0 && end - now <= slice);
+            if (last && timeout < 0) {
+                err = pthread_cond_wait(&sema->cond, &sema->mutex);
+                break;
+            }
+            struct timespec ts;
+            _PyTime_AsTimespec_clamp(last ? end : _PyTime_Add(now, slice), &ts);
+            err = pthread_cond_timedwait(&sema->cond, &sema->mutex, &ts);
+            if (last) {
+                break;
+            }
+            err = 0;
+            if (_Py_atomic_load_int(&_PyRuntime.signals.is_tripped)) {
+                break;
+            }
+            (void)PyTime_TimeRaw(&now);
+        }
+#else
         if (timeout >= 0) {
             struct timespec ts;
 #if defined(HAVE_PTHREAD_COND_TIMEDWAIT_RELATIVE_NP)
@@ -211,6 +242,7 @@ _PySemaphore_Wait(_PySemaphore *sema, PyTime_t timeout)
         else {
             err = pthread_cond_wait(&sema->cond, &sema->mutex);
         }
+#endif
     }
     if (sema->counter > 0) {
         sema->counter--;

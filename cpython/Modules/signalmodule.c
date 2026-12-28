@@ -342,6 +342,15 @@ signal_handler(int sig_num)
 
     trip_signal(sig_num);
 
+#ifdef macintosh
+    /* Mac OS 9: signals from outside arrive on the program's first thread, and
+       Python's main thread is another one, a preemptive task. SIGLOST, which
+       is ignored there, ends a wait of the main thread with EINTR. */
+    if (PyThread_get_thread_ident() != _PyRuntime.main_thread) {
+        pthread_kill((pthread_t)_PyRuntime.main_thread, SIGLOST);
+    }
+#endif
+
 #ifndef HAVE_SIGACTION
 #ifdef SIGCHLD
     /* To avoid infinite recursion, this signal remains
@@ -1994,6 +2003,10 @@ _PySignal_Init(int install_signal_handlers)
     for (int signum = 1; signum < Py_NSIG; signum++) {
         _Py_atomic_store_int_relaxed(&Handlers[signum].tripped, 0);
     }
+
+#ifdef macintosh
+    PyOS_setsig(SIGLOST, SIG_IGN);      /* see signal_handler() */
+#endif
 
     if (install_signal_handlers) {
         if (signal_install_handlers() < 0) {

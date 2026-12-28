@@ -44,3 +44,12 @@
      strcpy(s, envp[i]);
    return 0;
  }
+@@ -1023,6 +1040,8 @@
+       __mac_idle();
+     else
+       __mac_wait_woken();
++    if (__mac_thread_signal())
++      return -1;                /* EINTR */
+   }
+ }
+ 
