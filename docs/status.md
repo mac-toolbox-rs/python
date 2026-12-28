@@ -8,7 +8,8 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
   sockets, `ssl` (OpenSSL 3.5.10, TLS 1.3 with checked certificates), `sqlite3`, `curses`, `zlib`, `bz2`, `lzma`, `zstd`.
 - Ctrl-C ends whatever Python waits for (a sleep, a socket, a child, a lock), and the shell sees 130.
 - `pip`: installs and removes wheels from files, and reads PyPI's index over HTTPS. `python3 -m venv`, with `pip` in it.
-- Extension modules in C (`tests/spam`), and wheels of packages that build with setuptools (`tools/wheel.sh`).
+- Extension modules in C (`tests/spam`), and wheels of packages that build with setuptools (`tools/wheel.sh`): MarkupSafe 3.0.4 with
+  its C module, and PyYAML 6.0.5 (its own loader in Python, without libyaml).
 
 ## Does not work, or differs
 
@@ -50,7 +51,8 @@ network programs):
 |---|---|
 | `sdk-socket` | Closing lost what was sent just before; listeners that were opened and closed quickly left ports in use or froze the Mac; sends that do not wait (up to 8, with 16 KB); a refused connection says so; `SOCK_CLOEXEC`; signals end waits |
 | `sdk-spawn` | A child with an environment of its own still finds `/`; a signal ends `waitpid` |
-| `sdk-posix` | `select` with 256 descriptors, also for libraries built for 64; a signal ends `pause` |
+| `sdk-posix` | `select` with 256 descriptors, also for libraries built for 64; a signal ends `pause`; `tcsetattr` lets the output out before it changes how newlines are sent (else the prompt came in the wrong column) |
+| `sdk-pty` | The other side of that |
 | `sdk-fd` | `lseek` past the end does not make the file longer; `O_CREAT` and `O_EXCL` on a folder; `/dev/null` can seek |
 | `sdk-dir` | `getcwd` of a path that is too long; `opendir("")` |
 | `sdk-files` | 128 open files can be deleted, not 16 |
