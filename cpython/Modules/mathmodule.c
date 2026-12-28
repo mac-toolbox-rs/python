@@ -672,7 +672,18 @@ m_log2(double x)
     }
 
     if (x > 0.0) {
+#ifdef macintosh
+        /* The C library's log2() is log(x) / log(2), which is not exact for
+           powers of 2. This is, and it is monotonic. */
+        int e;
+        double m = frexp(x, &e);
+        if (x >= 1.0)
+            return log(2.0 * m) / log(2.0) + (e - 1);
+        else
+            return log(m) / log(2.0) + e;
+#else
         return log2(x);
+#endif
     }
     else if (x == 0.0) {
         errno = EDOM;

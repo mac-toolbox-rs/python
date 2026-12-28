@@ -9,6 +9,11 @@ l=$r/usr/lib/python3.15
 # not for this system: Tk, the tests, and the .pyc for -O
 rm -rf "$l"/{test,idlelib,tkinter,turtledemo,turtle.py,pydoc_data/__pycache__} "$l"/lib-dynload/*.so
 find "$l" -name "*.opt-*.pyc" -delete
+# pip, from the wheel that comes with Python, and the commands pip and pip3
+mkdir -p "$l/site-packages"; unzip -qo "$ROOT"/cpython/Lib/ensurepip/_bundled/pip-*.whl -d "$l/site-packages"; echo pip > "$(echo "$l"/site-packages/pip-*.dist-info)/INSTALLER"
+for c in pip pip3; do printf '#!/usr/bin/python3\nimport sys\nfrom pip._internal.cli.main import main\nsys.exit(main())\n' > "$r/usr/bin/$c"; done
+# the root certificates, which pip has from certifi, for the ssl module
+mkdir -p "$r/etc/ssl"; cp "$l/site-packages/pip/_vendor/certifi/cacert.pem" "$r/etc/ssl/cert.pem"
 # Compiled anew so that Python takes the .pyc without a look at the times of the sources, which Mac OS 9 has in local time.
 find "$l" -name __pycache__ -prune -exec rm -rf {} +
 "$HOST_PYTHON" -I -m compileall -q -j 0 -s "$r" --invalidation-mode unchecked-hash "$l" > "$b/compile.log" 2>&1 || { tail -5 "$b/compile.log"; exit 1; }

@@ -1868,7 +1868,7 @@ def skip_if_unlimited_stack_size(test):
 
     See https://github.com/python/cpython/issues/143460.
     """
-    if is_emscripten or is_wasi or os.name == "nt":
+    if is_emscripten or is_wasi or os.name == "nt" or sys.platform == "macos9":
         return test
 
     import resource
@@ -2907,7 +2907,7 @@ def _has_huge_c_stack(depth):
         from _testinternalcapi import get_c_recursion_remaining
     except ImportError:
         # Fall back to checking for an unlimited stack size.
-        if is_emscripten or is_wasi or os.name == "nt":
+        if is_emscripten or is_wasi or os.name == "nt" or sys.platform == "macos9":
             return False
         import resource
         soft, hard = resource.getrlimit(resource.RLIMIT_STACK)

@@ -966,6 +966,109 @@ do_fork_exec(char *const exec_array[],
     return 0;  /* Dead code to avoid a potential compiler warning. */
 }
 
+#ifdef macintosh
+#include <spawn.h>
+
+/* Mac OS 9: fork() is this very thread playing the child, and it fails once the
+ * program has other threads. posix_spawn() has no such limit, so everything but
+ * preexec_fn goes through it. An error is told through errpipe_write as the
+ * child would tell it, with a process number that nothing has. There are no
+ * sessions, process groups, users or signal masks to set for the child. */
+static pid_t
+do_spawn(char *const exec_array[], char *const argv[], char *const envp[],
+         const char *cwd, int p2cread, int p2cwrite, int c2pread, int c2pwrite,
+         int errread, int errwrite, int errpipe_write, int close_fds,
+         const int *fds_to_keep, Py_ssize_t fds_to_keep_len)
+{
+    extern char **environ;
+    posix_spawn_file_actions_t actions;
+    const char *err_msg = "";
+    char said[80];
+    pid_t pid = -1;
+    int i, fd, err;
+
+    if ((err = posix_spawn_file_actions_init(&actions)) != 0) {
+        errno = err;
+        return -1;
+    }
+    /* The spawn reads the parent's own descriptors as long as they are not
+     * replaced: copies out of the way first, for one of 0 to 2 that is used
+     * for another of them. */
+    int from[3] = {p2cread, c2pwrite, errwrite}, copy[3] = {-1, -1, -1};
+    for (i = 0; !err && i < 3; i++) {
+        if (from[i] >= 0 && from[i] < 3 && from[i] != i) {
+            copy[i] = fcntl(from[i], F_DUPFD_CLOEXEC, 3);
+            if (copy[i] < 0)
+                err = errno;
+            from[i] = copy[i];
+        }
+    }
+    for (i = 0; !err && i < 3; i++) {
+        if (from[i] >= 0)
+            err = posix_spawn_file_actions_adddup2(&actions, from[i], i);
+    }
+    long max_fd = sysconf(_SC_OPEN_MAX);
+    if (max_fd < 0 || max_fd > 64)
+        max_fd = 64;
+    for (fd = 3; !err && fd < max_fd; fd++) {
+        int keep = 0;
+        for (Py_ssize_t k = 0; k < fds_to_keep_len; k++)
+            keep |= fds_to_keep[k] == fd;
+        int flags = fcntl(fd, F_GETFD);
+        if (flags < 0)
+            continue;
+        if (keep && fd != errpipe_write)
+            err = posix_spawn_file_actions_adddup2(&actions, fd, fd);
+        else if (!(flags & FD_CLOEXEC)
+                 && (close_fds || fd == p2cwrite || fd == c2pread || fd == errread))
+            err = posix_spawn_file_actions_addclose(&actions, fd);
+    }
+    if (!err && cwd) {
+        struct stat st;
+        if (stat(cwd, &st) < 0)
+            err = errno;
+        else if (!S_ISDIR(st.st_mode))
+            err = ENOTDIR;
+        else
+            err = posix_spawn_file_actions_addchdir_np(&actions, cwd);
+        if (err)
+            err_msg = "noexec:chdir";
+    }
+    if (!err) {
+        PyThreadState *ts = PyEval_SaveThread();
+        for (i = 0; exec_array[i] != NULL; i++) {
+            int e;
+            /* a relative name counts from the child's folder */
+            char path[1024];
+            const char *exe = exec_array[i];
+            if (cwd && exe[0] != '/' && strlen(cwd) + strlen(exe) + 2 <= sizeof(path)) {
+                snprintf(path, sizeof(path), "%s/%s", cwd, exe);
+                exe = path;
+            }
+            e = posix_spawn(&pid, exe, &actions, NULL, argv, envp ? envp : environ);
+            if (e == 0) {
+                err = 0;
+                break;
+            }
+            if ((e != ENOENT && e != ENOTDIR) || err == 0)
+                err = e;
+        }
+        PyEval_RestoreThread(ts);
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    for (i = 0; i < 3; i++) {
+        if (copy[i] >= 0)
+            close(copy[i]);
+    }
+    if (err) {
+        PyOS_snprintf(said, sizeof(said), "OSError:%x:%s", (unsigned)err, err_msg);
+        (void)_Py_write_noraise(errpipe_write, said, strlen(said));
+        return 0x7ffffff0;
+    }
+    return pid;
+}
+#endif
+
 /*[clinic input]
 _posixsubprocess.fork_exec as subprocess_fork_exec
     args as process_args: object
@@ -1269,6 +1372,13 @@ subprocess_fork_exec_impl(PyObject *module, PyObject *process_args,
     }
 #endif
 
+#ifdef macintosh
+    if (preexec_fn == Py_None)
+        pid = do_spawn(exec_array, argv, envp, cwd,
+                       p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite,
+                       errpipe_write, close_fds, c_fds_to_keep, fds_to_keep_len);
+    else
+#endif
     pid = do_fork_exec(exec_array, argv, envp, cwd,
                        p2cread, p2cwrite, c2pread, c2pwrite,
                        errread, errwrite, errpipe_read, errpipe_write,

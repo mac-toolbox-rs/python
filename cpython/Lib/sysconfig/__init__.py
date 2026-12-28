@@ -675,6 +675,10 @@ def get_platform():
             return platform
         return sys.platform
 
+    if sys.platform == "macos9":
+        # One name for every Mac OS 9 and every PowerPC: the tag of its wheels.
+        return "macos9-ppc"
+
     if os.name != "posix" or not hasattr(os, 'uname'):
         # XXX what about the architecture? NT is Intel or Alpha
         return sys.platform
