@@ -2,8 +2,8 @@
 """install-disk.py FOLDER [--size MB]
 
 Makes "FOLDER/Install Python.img", the disk of Python. Open Install Python on it: it asks where the folder Unix goes and which
-packages and utilities to install, and always installs MacBash, whose shell and files Python works with. The application Python
-goes into the Applications folder, beside Terminal.
+packages and utilities to install. Python works with MacBash, its shell and its files: if MacBash is on the Mac already it stays as it
+is, and else it is installed too. The application Python goes into the Applications folder, beside Terminal.
 
 Before: tools/build.sh, tools/install.sh, tools/build-app.sh, the wheels in out/wheels (tools/wheel.sh), and MacBash's programs. MACBASH
 is the checkout of brush-classic-mac to take those from. It says what is missing.
@@ -34,7 +34,7 @@ Open Install Python. It asks which packages you want, and where they go, and cha
 
 Then open Python in the Applications folder, and type at its prompt >>>. File > Run File starts a program.
 
-MacBash, a Unix shell with its tools, is always installed with it: Python uses its files, and pip is a command of its shell, in Terminal. If MacBash is on this Mac already, it is updated where it is.
+Python works with MacBash, a Unix shell with its tools: pip is a command of its shell, in Terminal. If MacBash is on this Mac already, Python is added to it, and it stays as it is. If not, it is installed too.
 
 It needs a PowerPC Mac with Mac OS 8.6 or newer. It was tried with Mac OS 9.2.1.
 
@@ -66,20 +66,26 @@ def unpack(names, box):
     subprocess.run([HOST_PYTHON, '-m', 'compileall', '-q', '--invalidation-mode', 'unchecked-hash', '-s', site, '-p', '/' + SITE, site], check=True)
 
 
+def kinds(folder, kind, *patterns):
+    """Sets the type and creator of files. Compiled files get one so that the installer need not open each to see whether it is a text."""
+    files = [f for p in patterns for f in folder.rglob(p)]
+    for i in range(0, len(files), 200): subprocess.run(['xattr', '-wx', 'com.apple.FinderInfo', (kind + bytes(24)).hex(), *files[i:i + 200]], check=True)
+
+
 def put_python(put, top):
     """python3 with its library, pip, the certificates for it, and the examples."""
     root = ROOT / 'target/root'
     put(ROOT / 'out/python3.bin', top + 'usr/bin/python3'); put('#!/usr/bin/sh\nexec python3 "$@"\n', top + 'usr/bin/python')
     put(root / 'usr/lib/python3.15', top + 'usr/lib/python3.15'); put(root / 'etc/ssl/cert.pem', top + 'etc/ssl/cert.pem')
     for name in ('pip', 'pip3'): put((root / 'usr/bin' / name).read_text(), f'{top}usr/bin/{name}')
-    put(ROOT / 'installer/examples', top + 'home/mac/python-examples')
+    put(ROOT / 'installer/examples', top + 'home/mac/python-examples'); kinds(put.mount / top / 'home/mac/python-examples', b'TEXTbPyt', '*.py')     # a double click runs them
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('folder', type=pathlib.Path); p.add_argument('--size', type=int, default=360, metavar='MB'); a = p.parse_args()
     names = [*disklib.PARTS, 'bash', 'utils', 'terminal', 'sshd', 'sftp-server', 'git-remote-http', 'git-command']
-    needs = [MACBASH / f'out/{n}.bin' for n in names] + [ROOT / f'out/{n}.bin' for n in ('python3', 'python-app', 'installer')]
+    needs = [MACBASH / f'out/{n}.bin' for n in names] + [ROOT / f'out/{n}.bin' for n in ('python3', 'python-app', 'installer', 'setup')]
     needs += [ROOT / 'target/root/usr/lib/python3.15', ROOT / 'target/root/etc/ssl/cert.pem'] + [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
     if lacks := [str(f) for f in needs if not f.exists()]: sys.exit('not built yet:\n' + '\n'.join(lacks))
     out = a.folder.resolve(); out.mkdir(parents=True, exist_ok=True); image = out / 'Install Python.img'; sizes = {}
@@ -87,9 +93,10 @@ def main():
         box = pathlib.Path(box); put(ROOT / 'out/installer.bin', 'Install Python')
         (box / 'Read Me').write_text(READ_ME.replace('\n', '\r')); put(box / 'Read Me', 'Read Me')
         subprocess.run(['xattr', '-wx', 'com.apple.FinderInfo', (b'ttrottxt' + bytes(24)).hex(), put.mount / 'Read Me'], check=True)
-        put(ROOT / 'out/python-app.bin', FILES + 'Python'); put(MACBASH / 'out/terminal.bin', FILES + 'Terminal'); put(MACBASH / 'out/sshd.bin', FILES + 'sshd')      # which copies
-        disklib.put_base(put, FILES + 'Unix/'); put_python(put, FILES + 'Unix/')
-        sizes['Python and MacBash'] = disklib.about(put, FILES + 'Unix', FILES + 'about', 'Python and MacBash')
+        put(ROOT / 'out/python-app.bin', FILES + 'Python'); put(MACBASH / 'out/terminal.bin', FILES + 'Terminal'); put(ROOT / 'out/setup.bin', FILES + 'sshd')      # which copies
+        disklib.put_base(put, FILES + 'Unix/'); put_python(put, PACKAGES + 'python/')
+        sizes['MacBash'] = disklib.about(put, FILES + 'Unix', FILES + 'about', 'MacBash')
+        sizes['Python'] = disklib.about(put, PACKAGES + 'python', PACKAGES + 'python/about', 'Python', '', 'program usr/bin/python3', 'kind always')
         for order, (name, wheels, title, text, *more) in enumerate(WHEELS):
             unpack(wheels, box / name); put(box / name, PACKAGES + name)
             if not any(m.startswith('program ') for m in more): more.append(f'program {SITE}{name}/__init__.py')
@@ -97,6 +104,7 @@ def main():
         for order, (name, (text, _)) in enumerate(disklib.PARTS.items(), len(WHEELS)):
             disklib.put_part(put, f'{PACKAGES}{name}/', name)
             sizes[name] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', name, text, f'order {order}', f'program usr/bin/{name}', *([] if name in CHOSEN else ['off']))
+        kinds(put.mount / PACKAGES, b'BINAbPyt', '*.pyc', '*.so')
     print(image)
     for name, size in sizes.items(): print(f'{size / 1024:7.1f} MB  {name}')
     print(f'{sum(sizes.values()) / 1024:7.1f} MB  all')

@@ -3,15 +3,17 @@
 
     tools/try-installer.py start [--memory MB] [--again]    starts the Mac with the disk in its CD drive; --again keeps what was installed
     tools/try-installer.py do STEP...                       steps of chat-y2k-mac/tools/drive.py: wait: type: key: click: double: drag: shot:
-                                                            and front:NAME, which waits until that program is in front
+                                                            front:NAME, which waits until that program is in front, and
+                                                            disk:IMAGE, which puts another disk into the CD drive
     tools/try-installer.py stop
-Everything is in target/installer/; the pictures are NAME.png there.
+--disk IMAGE is another disk, such as "Install MacBash.img", and --mac NAME another Mac beside the first.
+Everything is in target/installer/, or that with -NAME; the pictures are NAME.png there.
 """
 import argparse, importlib.util, os, pathlib, signal, socket, subprocess, sys, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECTS = pathlib.Path(os.environ.get('CLASSIC_MAC_PROJECTS', ROOT.parent)); HOME = ROOT / 'target/installer'
 spec = importlib.util.spec_from_file_location('drive', PROJECTS / 'chat-y2k-mac/tools/drive.py'); drive = importlib.util.module_from_spec(spec); spec.loader.exec_module(drive)
-SOCKET = f'/tmp/install-python-{os.getuid()}.qmp'        # not in target/: the path may be too long for a socket
+SOCKET = f'/tmp/install-python-{os.getuid()}{{}}.qmp'        # not in target/: the path may be too long for a socket
 
 
 class Mac(drive.Machine):
@@ -35,6 +37,9 @@ class Mac(drive.Machine):
 
     def step(self, step):
         name, _, rest = step.partition(':')
+        if name == 'disk':      # another disk in the CD drive, after the Finder put the first away
+            device = next(l.split()[0].rstrip(':') for l in self.monitor('info block').splitlines() if '.img' in l and 'read-only' in l or 'cd' in l and l[0] not in ' \t')
+            return print(self.monitor(f'change {device} "{pathlib.Path(rest).resolve()}" raw').strip())
         if name != 'front': return super().step(step)
         end = time.time() + 70
         while self.front() != rest:
@@ -48,8 +53,9 @@ def stop():
 
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-p.add_argument('what', choices=['start', 'do', 'stop']); p.add_argument('steps', nargs='*'); p.add_argument('--memory', default='512'); p.add_argument('--again', action='store_true')
-p.add_argument('--disk', type=pathlib.Path, default=ROOT / 'target/disk/Install Python.img'); a = p.parse_args(); HOME.mkdir(parents=True, exist_ok=True)
+p.add_argument('what', choices=['start', 'do', 'stop']); p.add_argument('steps', nargs='*'); p.add_argument('--memory', default='512'); p.add_argument('--again', action='store_true'); p.add_argument('--mac', default='')
+p.add_argument('--disk', type=pathlib.Path, default=ROOT / 'target/disk/Install Python.img'); a = p.parse_args()
+more = a.mac and '-' + a.mac; HOME = HOME.with_name('installer' + more); SOCKET = SOCKET.format(more); HOME.mkdir(parents=True, exist_ok=True)
 if a.what in ('start', 'stop'): stop()
 if a.what == 'start':
     layer = HOME / 'hd.qcow2'

@@ -6,6 +6,7 @@ CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic
 - `libs/`: the libraries for its modules: OpenSSL 3.5.10, zlib, SQLite, zstd, and libffi 3.8.3 (for `ctypes` and cffi). bzip2, xz and ncurses come from `../brush-classic-mac/ports`.
 - `compat/`: the few C functions that the C library lacks.
 - `patches/`: changes to the SDK's C library that `clang-retro-mac-sdk` does not have yet; `tools/prepare.sh` applies them to a copy.
+- `app/`, `installer/`: the application Python and its installer (below).
 - `tools/`: the build. `target/` and `out/` are build outputs.
 - `docs/status.md`: what works, what does not, and why.
 
@@ -30,6 +31,23 @@ tools/on-mac.sh 30 'python3 -V'     # a command there, with a time limit in seco
 tools/try.sh copy                   # puts a new build on the running Mac
 tools/test-disks.sh; tools/test-macs.sh target/log 170 test_int test_ssl    # CPython's own tests, on three Macs
 ```
+
+## The application and its installer
+
+```sh
+tools/build-app.sh                  # the application Python, Install Python, and the program that copies
+tools/install-disk.py target/disk   # "Install Python.img", with the wheels of out/wheels
+tools/try-installer.py start        # a Mac with that disk in its CD drive; its start says how to use it
+```
+
+**Python** goes into the Applications folder. It is MacBash's Terminal with a header of our own (`app/python.h`; Terminal's `terminal/app.h`
+says what it can have): each window is a `python3`, and File > Run File, or a file that is opened with it, starts a program and
+leaves its prompt open. `app/icon.py` draws the icon, Python's logo in pixels. The logo is a trademark of the Python Software Foundation.
+
+**Install Python** is MacBash's installer with `installer/product.h`. Python itself, with pip, is always installed; NumPy, Pillow, cffi, PyYAML,
+MarkupSafe and MacBash's utilities are there to choose. The packages are as pip leaves them, so that `pip list` and `pip uninstall` know
+them. If MacBash is on the Mac already, it stays as it is and only what is missing is added, unless "Update MacBash too" is checked; else it is
+installed too. Both need the branch `python-app` of `brush-classic-mac` (`MACBASH` names its folder). The disk holds no SSH keys.
 
 ## Wheels
 
