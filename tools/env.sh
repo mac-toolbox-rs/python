@@ -3,8 +3,6 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export CLASSIC_MAC_PROJECTS=${CLASSIC_MAC_PROJECTS:-$(dirname "$ROOT")}
 PROJECTS=$CLASSIC_MAC_PROJECTS
 BRUSH=$PROJECTS/brush-classic-mac
-# With the installer and Terminal that other products can use (its branch python-app, until that is merged)
-MACBASH=${MACBASH:-$PROJECTS/brush-classic-mac/.claude/worktrees/python-app}
 # The toolchain of MacBash and CodeWyrm: this clang, and the newer linker that brush-classic-mac built.
 export LLVM_BUILD=${LLVM_BUILD:-$PROJECTS/clang-retro-llvm/build} PEF_LD=${PEF_LD:-$BRUSH/host/pef-ld}
 SDK=$PROJECTS/clang-retro-mac-sdk;           SDK_REF=${SDK_REF:-long-name-guard}
