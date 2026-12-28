@@ -37,8 +37,8 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
 
 ## CPython's own tests
 
-`tools/test-macs.sh` runs them. On 2026-12-27, in QEMU, with the build before `sdk-pty`, `sdk-dlopen` and `sdk-fenv`: 89 of 130
-modules without a failure, 34 with some, 7 did not end in their time (`test_asyncio.test_events`, `test_asyncio.test_sslproto`, `test_asyncio.test_streams`, `test_asyncio.test_ssl`, `test_logging`, `test_threading`, `test_subprocess`).
+`tools/test-macs.sh` runs them. On 2026-12-27, in QEMU, with the build before `sdk-pty`, `sdk-dlopen` and `sdk-fenv`: 89 of 131
+modules without a failure, 34 with some, 8 did not end in their time (`test_zipfile`, which was given 170 s, `test_asyncio.test_events`, `test_asyncio.test_sslproto`, `test_asyncio.test_streams`, `test_asyncio.test_ssl`, `test_logging`, `test_threading`, `test_subprocess`).
 Most failures come from the limits above, or from modules for tests that are not built (`_testcapi`, `_testinternalcapi`). Not explained
 yet: the asyncio tests that hang or fail over TLS and `sendfile`, and `bunzip2` (MacBash's) that ends with 101 in `test_bz2`.
 
