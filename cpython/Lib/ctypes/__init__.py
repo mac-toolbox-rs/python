@@ -489,6 +489,16 @@ class PyDLL(CDLL):
     """
     _func_flags_ = _FUNCFLAG_CDECL | _FUNCFLAG_PYTHONAPI
 
+if _sys.platform == "macos9":
+    from _ctypes import FUNCFLAG_TOOLBOX as _FUNCFLAG_TOOLBOX
+
+    class ToolboxDLL(CDLL):
+        """One of the shared libraries of the Mac OS, such as InterfaceLib,
+        which has the Macintosh Toolbox.  Its functions are called on the
+        program's main thread, where alone the Toolbox may be used.
+        """
+        _func_flags_ = _FUNCFLAG_CDECL | _FUNCFLAG_TOOLBOX
+
 if _os.name == "nt":
 
     class WinDLL(CDLL):

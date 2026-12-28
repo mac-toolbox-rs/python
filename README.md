@@ -3,7 +3,7 @@
 CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic-mac`), with `pip` and wheels with C code.
 
 - `cpython/`: the published source with our changes (`git log -- cpython`; the first commit is the source as published).
-- `libs/`: the libraries for its modules: OpenSSL 3.5.10, zlib, SQLite, zstd. bzip2, xz and ncurses come from `../brush-classic-mac/ports`.
+- `libs/`: the libraries for its modules: OpenSSL 3.5.10, zlib, SQLite, zstd, and libffi 3.8.3 (for `ctypes` and cffi). bzip2, xz and ncurses come from `../brush-classic-mac/ports`.
 - `compat/`: the few C functions that the C library lacks.
 - `patches/`: changes to the SDK's C library that `clang-retro-mac-sdk` does not have yet; `tools/prepare.sh` applies them to a copy.
 - `tools/`: the build. `target/` and `out/` are build outputs.
@@ -13,7 +13,7 @@ CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic
 
 ```sh
 tools/prepare.sh        # the C library (50 s)
-tools/build-libs.sh     # zlib, SQLite, zstd, bzip2, xz, ncurses
+tools/build-libs.sh     # zlib, SQLite, zstd, bzip2, xz, ncurses, libffi
 tools/build-openssl.sh  # OpenSSL (20 s)
 tools/build.sh          # python3 (configure takes a minute the first time)
 tools/install.sh        # out/python3.bin and target/root: what goes on the Mac

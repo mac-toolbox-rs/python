@@ -127,6 +127,8 @@ def get_layout(cls, input_fields, is_struct, base):
             raise ValueError('_pack_ is not compatible with gcc-sysv layout')
 
     result_fields = []
+    doubles = (sys.platform == 'macos9' and base is not None
+               and starts_with_double(base))
 
     if is_struct:
         format_spec_parts = ["T{"]
@@ -296,6 +298,10 @@ def get_layout(cls, input_fields, is_struct, base):
         if is_bitfield and not gcc_layout:
             assert type_bit_size > 0
 
+        if sys.platform == 'macos9' and not is_bitfield and (
+                not is_struct or (i == 0 and not base)):
+            doubles = doubles or starts_with_double(ctype)
+
         align = max(align, type_align)
         last_size = struct_size
         if not is_struct:
@@ -307,7 +313,10 @@ def get_layout(cls, input_fields, is_struct, base):
         total_size = union_size
 
     # Adjust the size according to the alignment requirements
-    aligned_size = round_up(total_size, align)
+    if doubles and not 0 < (pack or 0) < 8:
+        aligned_size = round_up(total_size, max(align, 8))
+    else:
+        aligned_size = round_up(total_size, align)
 
     # Finish up the format spec
     if is_struct:
@@ -321,6 +330,25 @@ def get_layout(cls, input_fields, is_struct, base):
         align=align,
         format_spec="".join(format_spec_parts),
     )
+
+
+def starts_with_double(ctype):
+    """The Mac OS on PowerPC: whether the size of a structure with this type
+    first (or of a union with this type) is a multiple of 8, although a double
+    needs an alignment of 4 only."""
+    while issubclass(ctype, ctypes.Array):
+        ctype = ctype._type_
+    if not issubclass(ctype, (ctypes.Structure, ctypes.Union)):
+        return getattr(ctype, '_type_', None) in ('d', 'g', 'D', 'G')
+    if 0 < int(getattr(ctype, '_pack_', None) or 0) < 8:
+        return False
+    fields = [f[1] for f in ctype.__dict__.get('_fields_', ()) if len(f) == 2]
+    if ctypes.sizeof(ctype.__base__) if ctype.__base__ not in (
+            ctypes.Structure, ctypes.Union) else 0:
+        fields.insert(0, ctype.__base__)
+    if issubclass(ctype, ctypes.Structure):
+        fields = fields[:1]
+    return any(map(starts_with_double, fields))
 
 
 def padding_spec(padding):

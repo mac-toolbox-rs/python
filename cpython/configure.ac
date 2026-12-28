@@ -8299,7 +8299,6 @@ AS_CASE([$ac_sys_system],
     dnl fork() works only up to an exec, there is no shared memory, and no
     dnl System Configuration framework, Tk or dbm.
     PY_STDLIB_MOD_SET_NA(
-      [_ctypes],
       [_dbm],
       [_gdbm],
       [_multiprocessing],

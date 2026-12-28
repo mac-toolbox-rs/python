@@ -4,6 +4,7 @@ compiles the sources and links them with the objects and archives, with pef-ld:
   - to a program (MacBinary), or
   - with -shared, to a bare PEF file that dlopen loads: an extension module of Python. It takes the C library and
     Python's API from the program (PY_API, an import index that tools/api.py writes), and exports its PyInit_ function.
+MAC_EXPORT=all exports every other name of the module's too.
 -L and -l find archives; a library that is nowhere (-lm) is taken to be in the C library. MAC_LINK has more words for
 pef-ld (--size ...). As mac-c++ it is clang++, with the C++ library of MacBash (tools/build-llvm.sh there)."""
 import os, pathlib, shlex, subprocess, sys, tempfile
@@ -49,6 +50,7 @@ with tempfile.TemporaryDirectory() as tmp:
         files.append(f'{tmp}/start.o')
         nm = subprocess.run([build / 'bin/llvm-nm', '--defined-only', '-g', '-j', *files], capture_output=True, text=True).stdout.split()
         exports = sorted({w.lstrip('.') for w in nm if w.lstrip('.').startswith(('PyInit_', 'PyModExport_', '__mac_plugin_start'))})
+        if os.environ.get('MAC_EXPORT') == 'all': exports = sorted({w for w in nm if w[0] not in '._/'} | {w for w in nm if '.' + w in nm} | set(exports))
         link += ['--shared', '-o', f'{tmp}/x.bin', '--pef', out, *(y for w in exports for y in ('--export', w)), '--imports', os.environ.get('PY_API', root / 'out/python-api.json'),
           *imports, '--name', name[:31], *files, *([f'-L{cxx}/ppc', '-lc++', '-lc++abi', f'-L{unwind}', '-lunwind'] if plus else []), f'-L{library}/ppc', '-lmacrt']
     else:

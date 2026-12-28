@@ -487,6 +487,7 @@ PyObject *_ctypes_callproc(ctypes_state *st,
 #define FUNCFLAG_PYTHONAPI 0x4
 #define FUNCFLAG_USE_ERRNO 0x8
 #define FUNCFLAG_USE_LASTERROR 0x10
+#define FUNCFLAG_TOOLBOX 0x20 // Mac OS 9: the call is made on the main thread
 
 #define TYPEFLAG_ISPOINTER 0x100
 #define TYPEFLAG_HASPOINTER 0x200

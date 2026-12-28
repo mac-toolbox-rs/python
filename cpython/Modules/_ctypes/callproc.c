@@ -814,6 +814,18 @@ ffi_type *_ctypes_get_ffi_type(ctypes_state *st, PyObject *obj)
 }
 
 
+#ifdef macintosh
+/* Python runs in a preemptive task, where the Toolbox must not be called: the C library makes such a call on the main thread. */
+extern void __mac_blue_call(void (*fn)(void *), void *arg);
+struct toolbox_call { ffi_cif *cif; PPROC proc; void *result; void **args; };
+static void
+toolbox_call(void *arg)
+{
+    struct toolbox_call *c = arg;
+    ffi_call(c->cif, (void *)c->proc, c->result, c->args);
+}
+#endif
+
 /*
  * libffi uses:
  *
@@ -948,6 +960,12 @@ static int _call_function_pointer(ctypes_state *st,
 #ifndef DONT_USE_SEH
     __try {
 #endif
+#endif
+#ifdef macintosh
+    if (flags & FUNCFLAG_TOOLBOX) {
+        struct toolbox_call c = {&cif, pProc, resmem, avalues};
+        __mac_blue_call(toolbox_call, &c);
+    } else
 #endif
                 ffi_call(&cif, (void *)pProc, resmem, avalues);
 #ifdef MS_WIN32

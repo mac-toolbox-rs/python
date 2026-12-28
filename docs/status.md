@@ -13,16 +13,25 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
 - NumPy 2.5.5 (`packages/numpy.*`): plain C loops without AltiVec or BLAS. Checks (`tests/numpy_check.py`) of arithmetic in all types, linear
   algebra, FFT, random numbers, files and floating-point warnings pass; NumPy's own tests have not been run (they need pytest).
 
+- `ctypes`, with libffi 3.8.3 (`libs/libffi`): `CDLL(None)` is the C library and `pythonapi` Python's, and `ctypes.ToolboxDLL("InterfaceLib")`
+  (ours) the Macintosh Toolbox, whose functions are called on the program's main thread, since Python itself runs in a preemptive task.
+  Mac OS can call Python functions too (`tests/ctypes_check.py`). CPython's `test_ctypes`: 626 tests, one failure (it needs `_testcapi`);
+  left out were two with strings of 32 MB, and one with 320 interpreters (3 at once work).
+- `cffi` 2.1.1 with `pycparser` 3.12, with libraries opened at run time (`tests/cffi_check.py`) and with C code compiled into a wheel
+  (`tests/ffipkg-1.0`; `tools/host-cffi.sh` gives this computer the half that such a build runs). cffi's own tests need pytest.
+
 ## Does not work, or differs
 
 - **No `os.fork`, no `multiprocessing`.** The C library's `fork` shares all memory with the "child". `subprocess` and `os.spawn*` use
   `posix_spawn`.
-- **No `ctypes`** (no libffi), `tkinter`, `resource`, `syslog`, `readline`; `decimal` is the version in Python (slower).
+- **No `tkinter`**, `resource`, `syslog`, `readline`; `decimal` is the version in Python (slower).
 - **No links and no permission bits.** `os.link` and `os.symlink` are not there, so `tarfile` and others copy instead. `os.chmod` only
   changes whether a file can be written.
 - **No `signal.alarm`.** A signal ends a wait only when it is for the main thread. A blocking `sendall` to someone who does not read
   goes on until its present 32 KB or less are taken.
-- **Extension modules in C++** are not tried; the ones in Rust neither.
+- **`ctypes`:** `ctypes.util.find_library` finds nothing. A Toolbox function called through `CDLL` instead of `ToolboxDLL` can freeze the Mac;
+  cffi has no such class, so it is not for the Toolbox. No `complex` in C calls.
+- **Extension modules in Rust** are not tried.
 - **Threads:** 54 at once with the usual 512 KB stack, more with `threading.stack_size(131072)`: 163. The stacks are in the program's own
   32 MB (`--size` in `tools/build.sh`). A program whose threads wait for ones that could not start waits for ever at its end, as anywhere.
 - **Memory:** 128 MB in one piece on a Mac with 512 MB works, 256 MB does not. `lzma` with preset 9 wants 674 MB.
@@ -49,6 +58,13 @@ In CPython (to be reported upstream):
 - The HACL* hashes (MD5, SHA-3, BLAKE2b) are wrong on big-endian systems without `<endian.h>`: `htole64` in `lowstar_endianness.h`
   used `htobe32` for `htole32`.
 
+In cffi and ctypes, for this system (`packages/cffi.patch`, `Lib/ctypes/_layout.py`): the size of a structure that starts with a `double`
+is a multiple of 8 on a PowerPC Mac, though it is aligned to 4. AIX has the same rule.
+
+LLVM does not assemble files with AIX's directives (`.csect`), not even its own output, so the assembly of libffi is in C functions
+(`libs/libffi/src/powerpc/macos9.c`). libffi's own test programs: 227 of 228 pass; `generic_offsets_laid_out` fails as libffi's layout
+for AIX does not use the alignment that is declared for a union inside a structure. `tests/ffi_gen.py` makes programs with random calls.
+
 In the SDK's C library (`patches/`, to be offered to `mac-toolbox-rs/mac-sdk` and `picolibc`; the socket ones also concern MacBash's
 network programs):
 
@@ -58,7 +74,7 @@ network programs):
 | `sdk-spawn` | A child with an environment of its own still finds `/`; a signal ends `waitpid` |
 | `sdk-posix` | `select` with 256 descriptors, also for libraries built for 64; a signal ends `pause`; `tcsetattr` lets the output out before it changes how newlines are sent (else the prompt came in the wrong column) |
 | `sdk-pty` | The other side of that |
-| `sdk-dlopen` | The constructors of a plug-in's C++ objects run (`tools/module-start.c`) |
+| `sdk-dlopen` | The constructors of a plug-in's C++ objects run (`tools/module-start.c`); a plug-in that is open already is not loaded a second time, with data of its own; `dlsym` finds what the program exports; `dlopen("InterfaceLib")` opens a library of the system |
 | `sdk-fenv` | `fenv.h` had no flags on PowerPC (it was the 68k's): `fetestexcept` and the others did nothing |
 | `sdk-fd` | `lseek` past the end does not make the file longer; `O_CREAT` and `O_EXCL` on a folder; `/dev/null` can seek |
 | `sdk-dir` | `getcwd` of a path that is too long; `opendir("")` |
