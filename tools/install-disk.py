@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""install-disk.py FOLDER [--size MB]
+
+Makes "FOLDER/Install Python.img", the disk of Python. Open Install Python on it: it asks where the folder Unix goes and which
+packages and utilities to install, and always installs MacBash, whose shell and files Python works with. The application Python
+goes into the Applications folder, beside Terminal.
+
+Before: tools/build.sh, tools/install.sh, tools/build-app.sh, the wheels in out/wheels (tools/wheel.sh), and MacBash's programs. MACBASH
+is the checkout of brush-classic-mac to take those from. It says what is missing.
+"""
+import argparse, base64, configparser, csv, hashlib, os, pathlib, subprocess, sys, tempfile, zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PROJECTS = pathlib.Path(os.environ.setdefault('CLASSIC_MAC_PROJECTS', str(ROOT.parent)))
+MACBASH = pathlib.Path(os.environ.get('MACBASH', PROJECTS / 'brush-classic-mac/.claude/worktrees/python-app')).resolve()
+HOST_PYTHON = os.environ.get('HOST_PYTHON', '/opt/homebrew/bin/python3.15')
+sys.path.insert(0, str(MACBASH / 'tools'))
+import disklib
+
+FILES = 'Python Files/'; PACKAGES = FILES + 'Packages/'; SITE = 'usr/lib/python3.15/site-packages/'
+# The page Choose Packages: the wheels of a package (its own first), its title and text, and the other lines of its file about (installer.c).
+WHEELS = [
+    ('numpy', ['numpy'], 'NumPy', 'arrays and mathematics', 'note Fast arithmetic with whole tables of numbers, linear algebra, random numbers and Fourier transforms.'),
+    ('pillow', ['pillow'], 'Pillow', 'pictures', 'note Opens, changes, draws and saves pictures: PNG, JPEG, GIF, TIFF, WebP and more.', 'program ' + SITE + 'PIL/__init__.py'),
+    ('cffi', ['cffi', 'pycparser'], 'cffi', 'functions of C libraries', "note Calls functions that are written in C, from their declarations. (Python's own ctypes is always there.)"),
+    ('pyyaml', ['pyyaml'], 'PyYAML', 'files in YAML', 'note Reads and writes YAML, a format for settings.', 'program ' + SITE + 'yaml/__init__.py'),
+    ('markupsafe', ['markupsafe'], 'MarkupSafe', 'text for web pages', 'note Puts text into HTML safely. The packages Jinja2 and Flask need it.'),
+]
+CHOSEN = ('nano', 'less')       # the utilities that are checked at first
+
+READ_ME = '''Python 3.15 for Mac OS 9, with its library, pip, and packages to choose from, such as NumPy and Pillow.
+
+Open Install Python. It asks which packages you want, and where they go, and changes nothing before you click Install.
+
+Then open Python in the Applications folder, and type at its prompt >>>. File > Run File starts a program.
+
+MacBash, a Unix shell with its tools, is always installed with it: Python uses its files, and pip is a command of its shell, in Terminal. If MacBash is on this Mac already, it is updated where it is.
+
+It needs a PowerPC Mac with Mac OS 8.6 or newer. It was tried with Mac OS 9.2.1.
+
+Open Install Python again for a new version, or to add a package. Your files and settings stay.'''
+
+
+def wheel(name):
+    found = sorted((ROOT / 'out/wheels').glob(f'{name}-*.whl'), key=lambda f: f.stat().st_mtime)
+    return found[-1] if found else ROOT / f'out/wheels/{name}-*.whl'
+
+
+def unpack(names, box):
+    """Puts wheels into the folder box as pip installs them on the Mac, with their compiled files."""
+    site = box / SITE; site.mkdir(parents=True)
+    for name in names:
+        with zipfile.ZipFile(wheel(name)) as z:
+            info = next(n.split('/')[0] for n in z.namelist() if n.split('/')[0].endswith('.dist-info'))
+            if any(n.split('/')[0].endswith('.data') for n in z.namelist()): sys.exit(f'{name}: a wheel with a folder .data is not known here')
+            z.extractall(site)
+        more = [site / info / 'INSTALLER']; more[0].write_text('pip\n')
+        entries = configparser.ConfigParser(delimiters='=', interpolation=None); entries.optionxform = str; entries.read(site / info / 'entry_points.txt')
+        for command, place in (entries.items('console_scripts') if entries.has_section('console_scripts') else ()):
+            module, function = place.split('[')[0].strip().split(':'); script = box / 'usr/bin' / command; script.parent.mkdir(exist_ok=True)
+            script.write_text(f'#!/usr/bin/python3\nimport sys\nfrom {module} import {function.split(".")[0]}\nif __name__ == "__main__":\n    sys.exit({function}())\n'); more.append(script)
+        with open(site / info / 'RECORD', 'a', newline='') as f:
+            for x in more:
+                b = x.read_bytes(); digest = base64.urlsafe_b64encode(hashlib.sha256(b).digest()).rstrip(b'=').decode()
+                csv.writer(f, lineterminator='\n').writerow([os.path.relpath(x, site), f'sha256={digest}', len(b)])
+    subprocess.run([HOST_PYTHON, '-m', 'compileall', '-q', '--invalidation-mode', 'unchecked-hash', '-s', site, '-p', '/' + SITE, site], check=True)
+
+
+def put_python(put, top):
+    """python3 with its library, pip, the certificates for it, and the examples."""
+    root = ROOT / 'target/root'
+    put(ROOT / 'out/python3.bin', top + 'usr/bin/python3'); put('#!/usr/bin/sh\nexec python3 "$@"\n', top + 'usr/bin/python')
+    put(root / 'usr/lib/python3.15', top + 'usr/lib/python3.15'); put(root / 'etc/ssl/cert.pem', top + 'etc/ssl/cert.pem')
+    for name in ('pip', 'pip3'): put((root / 'usr/bin' / name).read_text(), f'{top}usr/bin/{name}')
+    put(ROOT / 'installer/examples', top + 'home/mac/python-examples')
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('folder', type=pathlib.Path); p.add_argument('--size', type=int, default=360, metavar='MB'); a = p.parse_args()
+    names = [*disklib.PARTS, 'bash', 'utils', 'terminal', 'sshd', 'sftp-server', 'git-remote-http', 'git-command']
+    needs = [MACBASH / f'out/{n}.bin' for n in names] + [ROOT / f'out/{n}.bin' for n in ('python3', 'python-app', 'installer')]
+    needs += [ROOT / 'target/root/usr/lib/python3.15', ROOT / 'target/root/etc/ssl/cert.pem'] + [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
+    if lacks := [str(f) for f in needs if not f.exists()]: sys.exit('not built yet:\n' + '\n'.join(lacks))
+    out = a.folder.resolve(); out.mkdir(parents=True, exist_ok=True); image = out / 'Install Python.img'; sizes = {}
+    with disklib.volume(out, image, a.size, 'Python') as put, tempfile.TemporaryDirectory() as box:
+        box = pathlib.Path(box); put(ROOT / 'out/installer.bin', 'Install Python')
+        (box / 'Read Me').write_text(READ_ME.replace('\n', '\r')); put(box / 'Read Me', 'Read Me')
+        subprocess.run(['xattr', '-wx', 'com.apple.FinderInfo', (b'ttrottxt' + bytes(24)).hex(), put.mount / 'Read Me'], check=True)
+        put(ROOT / 'out/python-app.bin', FILES + 'Python'); put(MACBASH / 'out/terminal.bin', FILES + 'Terminal'); put(MACBASH / 'out/sshd.bin', FILES + 'sshd')      # which copies
+        disklib.put_base(put, FILES + 'Unix/'); put_python(put, FILES + 'Unix/')
+        sizes['Python and MacBash'] = disklib.about(put, FILES + 'Unix', FILES + 'about', 'Python and MacBash')
+        for order, (name, wheels, title, text, *more) in enumerate(WHEELS):
+            unpack(wheels, box / name); put(box / name, PACKAGES + name)
+            if not any(m.startswith('program ') for m in more): more.append(f'program {SITE}{name}/__init__.py')
+            sizes[title] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', title, text, *more, f'order {order}', 'kind language')
+        for order, (name, (text, _)) in enumerate(disklib.PARTS.items(), len(WHEELS)):
+            disklib.put_part(put, f'{PACKAGES}{name}/', name)
+            sizes[name] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', name, text, f'order {order}', f'program usr/bin/{name}', *([] if name in CHOSEN else ['off']))
+    print(image)
+    for name, size in sizes.items(): print(f'{size / 1024:7.1f} MB  {name}')
+    print(f'{sum(sizes.values()) / 1024:7.1f} MB  all')
+
+
+main()
