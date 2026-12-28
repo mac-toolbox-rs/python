@@ -146,7 +146,7 @@ typedef enum ffi_abi {
 # define FFI_TARGET_SPECIFIC_VARIADIC 1
 # define FFI_EXTRA_CIF_FIELDS unsigned nfixedargs
 #endif
-#if defined (POWERPC_AIX)
+#if defined (POWERPC_AIX) && !defined (macintosh)
 # define FFI_GO_CLOSURES 1
 #endif
 

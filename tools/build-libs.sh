@@ -1,6 +1,6 @@
 #!/bin/bash
 # build-libs.sh [NAME...]: builds the libraries that CPython's modules use, for Mac OS 9, in target/deps:
-# zlib, sqlite and zstd from libs/, and bz2, lzma, ncurses and panel from brush-classic-mac/ports.
+# zlib, sqlite, zstd and libffi from libs/, and bz2, lzma, ncurses and panel from brush-classic-mac/ports.
 set -e
 . "$(dirname "$0")/env.sh"
 export PATH=$ROOT/tools:$PATH
@@ -26,6 +26,15 @@ lzma() {
     $(ls $d/{common,check,lz,rangecoder,lzma,delta,simple}/*.c src/common/{tuklib_physmem,tuklib_cpucores}.c | grep -vE "tablegen|_small|crc32_x86|_mt\.c|outqueue|fastpos_table_|hardware_cputhreads")
   cp -R $d/api/lzma.h $d/api/lzma "$D/include"
 }
+# libffi, for ctypes and cffi. Its configure script does not know this system: these are the answers.
+ffi() {
+  cd "$ROOT/libs/libffi"; local g=$D/obj/ffi-include; mkdir -p "$g"
+  sed 's/@VERSION@/3.8.3/; s/@TARGET@/POWERPC_AIX/; s/@HAVE_LONG_DOUBLE@/0/; s/@FFI_EXEC_TRAMPOLINE_TABLE@/0/; s/@FFI_VERSION_STRING@/3.8.3/; s/@FFI_VERSION_NUMBER@/30803/' include/ffi.h.in > "$g/ffi.h"
+  cp src/powerpc/ffitarget.h "$g"
+  printf '#define %s\n' "HAVE_ALLOCA_H 1" "HAVE_MEMCPY 1" "HAVE_STDINT_H 1" "HAVE_INTTYPES_H 1" "STDC_HEADERS 1" "SIZEOF_DOUBLE 8" "SIZEOF_LONG_DOUBLE 8" "SIZEOF_SIZE_T 4" "WORDS_BIGENDIAN 1" "FFI_HIDDEN" > "$g/fficonfig.h"
+  library ffi "-I$g -Iinclude -Isrc" src/{prep_cif,types,closures,raw_api,java_raw_api,tramp}.c src/powerpc/{ffi_darwin,macos9}.c
+  cp "$g/ffi.h" "$g/ffitarget.h" "$D/include"
+}
 # The library that build-ports.sh made for nano and less, and its panels.
 ncurses() {
   local n=$BRUSH/target/ports/ncurses; [ -f "$n/lib/libncursesw.a" ] || "$BRUSH/tools/build-ports.sh" ncurses
@@ -33,5 +42,5 @@ ncurses() {
   cp "$P/ncurses/panel/panel.h" "$D/include/ncursesw"
   cd "$P/ncurses/panel"; library panelw "-DHAVE_CONFIG_H -D_GNU_SOURCE -I$n/include -I. -I$P/ncurses/include -I$P/ncurses/ncurses" panel.c p_*.c
 }
-for t in "${@:-zlib sqlite zstd bz2 lzma ncurses}"; do for n in $t; do ($n); done; done
+for t in "${@:-zlib sqlite zstd bz2 lzma ncurses ffi}"; do for n in $t; do ($n); done; done
 ls -l "$D/lib"

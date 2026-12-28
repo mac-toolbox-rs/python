@@ -70,6 +70,9 @@ struct ffi_aix_trampoline_struct {
 #endif
 
 extern void ffi_closure_ASM (void);
+#ifdef macintosh
+extern void ffi_prep_closure_macos9 (void **tramp, void *codeloc);
+#endif
 
 #if defined (FFI_GO_CLOSURES)
 extern void ffi_go_closure_ASM (void);
@@ -1273,8 +1276,12 @@ ffi_prep_closure_loc (ffi_closure* closure,
       FFI_ASSERT (cif->abi == FFI_AIX);
 
       tramp_aix->code_pointer = fd->code_pointer;
+#ifdef macintosh
+      ffi_prep_closure_macos9 ((void **) tramp_aix, codeloc);
+#else
       tramp_aix->toc = fd->toc;
       tramp_aix->static_chain = codeloc;
+#endif
       closure->cif = cif;
       closure->fun = fun;
       closure->user_data = user_data;
