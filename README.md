@@ -2,6 +2,10 @@
 
 CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic-mac`), with `pip` and wheels with C code.
 
+**This repository cannot be built on its own yet.** The build takes the linker, some libraries and the disk tools from MacBash (`brush-classic-mac`),
+which is not published. It also needs the forks [llvm](https://github.com/mac-toolbox-rs/llvm), [mac-sdk](https://github.com/mac-toolbox-rs/mac-sdk) and
+[picolibc](https://github.com/mac-toolbox-rs/picolibc) as sibling folders with the names that `tools/env.sh` uses. All of it was tried in QEMU only, with Mac OS 9.2.1.
+
 - `cpython/`: the published source with our changes (`git log -- cpython`; the first commit is the source as published).
 - `libs/`: the libraries for its modules: OpenSSL 3.5.10, zlib, SQLite, zstd, and libffi 3.8.3 (for `ctypes` and cffi). bzip2, xz and ncurses come from `../brush-classic-mac/ports`.
 - `compat/`: the few C functions that the C library lacks.
