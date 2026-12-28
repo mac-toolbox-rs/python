@@ -34,7 +34,8 @@ tools/test-disks.sh; tools/test-macs.sh target/log 170 test_int test_ssl    # CP
 ## Wheels
 
 `tools/wheel.sh FOLDER` builds a wheel from a package's source, tagged `cp315-cp315-macos9_ppc`, in `out/wheels`. The package's own
-build runs on this computer and compiles with `tools/mac-cc`. `tests/spam` is an example. On the Mac: `pip install FILE.whl`.
+build runs on this computer and compiles with `tools/mac-cc`. `tests/spam` is an example. Packages
+that build with Meson or have C++ work too; `packages/NAME.sh` and `NAME.patch` hold what a package needs. On the Mac: `pip install FILE.whl`.
 
 An extension module is a CFM shared library. It takes Python's API and the C library from the program (`tools/api.py` writes the list to
 `out/python-api.json`), so both share memory, `errno` and the open files.

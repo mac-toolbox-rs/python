@@ -1,0 +1,21 @@
+--- a/runtime/libc/dlfcn.c
++++ b/runtime/libc/dlfcn.c
+@@ -100,8 +100,16 @@
+   }
+   q.name = path;
+   __mac_blue_call(prepare, &q);
+-  if (q.err == noErr)
+-    return q.conn;
++  if (q.err == noErr) {
++    CFragConnectionID conn = q.conn;
++    /* A plug-in that has this function wants it called before all others: it
++       runs the constructors of the plug-in's C++ objects. */
++    q.name = "__mac_plugin_start";
++    __mac_blue_call(find, &q);
++    if (q.err == noErr)
++      ((void (*)(void))q.addr)();
++    return conn;
++  }
+   if (q.text[0])
+     snprintf(dl_text, sizeof dl_text, "%.80s: error %d in the fragment %.*s",
+              path, q.err, q.text[0] > 63 ? 63 : q.text[0], q.text + 1);

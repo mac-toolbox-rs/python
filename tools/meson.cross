@@ -1,0 +1,14 @@
+# How Meson builds for Mac OS 9 (tools/wheel.sh fills in the folders).
+[binaries]
+c = '@ROOT@/tools/mac-cc'
+cpp = '@ROOT@/tools/mac-c++'
+ar = '@AR@'
+python = '@PYTHON@'
+[host_machine]
+system = 'macos9'
+cpu_family = 'ppc'
+cpu = 'ppc750'
+endian = 'big'
+[properties]
+needs_exe_wrapper = true
+longdouble_format = 'IEEE_DOUBLE_BE'

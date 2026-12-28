@@ -1,0 +1,11 @@
+--- a/numpy/_core/src/common/numpyos.c
++++ b/numpy/_core/src/common/numpyos.c
+@@ -587,7 +587,7 @@
+     /* End of ##1 */
+ 
+ #ifdef HAVE_STRTOLD_L
+-    clocale = newlocale(LC_ALL_MASK, "C", NULL);
++    clocale = newlocale(LC_ALL_MASK, "C", (locale_t)0);
+     if (clocale) {
+         errno = 0;
+         result = strtold_l(s, endptr, clocale);

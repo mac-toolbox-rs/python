@@ -10,6 +10,8 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
 - `pip`: installs and removes wheels from files, and reads PyPI's index over HTTPS. `python3 -m venv`, with `pip` in it.
 - Extension modules in C (`tests/spam`), and wheels of packages that build with setuptools (`tools/wheel.sh`): MarkupSafe 3.0.4 with
   its C module, and PyYAML 6.0.5 (its own loader in Python, without libyaml).
+- NumPy 2.5.5 (`packages/numpy.*`): plain C loops without AltiVec or BLAS. Checks (`tests/numpy_check.py`) of arithmetic in all types, linear
+  algebra, FFT, random numbers, files and floating-point warnings pass; NumPy's own tests have not been run (they need pytest).
 
 ## Does not work, or differs
 
@@ -35,7 +37,10 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
 
 ## CPython's own tests
 
-`tools/test-macs.sh` runs them. TESTRESULTS
+`tools/test-macs.sh` runs them. On 2026-12-27, in QEMU, with the build before `sdk-pty`, `sdk-dlopen` and `sdk-fenv`: 89 of 130
+modules without a failure, 34 with some, 7 did not end in their time (`test_asyncio.test_events`, `test_asyncio.test_sslproto`, `test_asyncio.test_streams`, `test_asyncio.test_ssl`, `test_logging`, `test_threading`, `test_subprocess`).
+Most failures come from the limits above, or from modules for tests that are not built (`_testcapi`, `_testinternalcapi`). Not explained
+yet: the asyncio tests that hang or fail over TLS and `sendfile`, and `bunzip2` (MacBash's) that ends with 101 in `test_bz2`.
 
 ## Faults found on the way
 
@@ -53,6 +58,8 @@ network programs):
 | `sdk-spawn` | A child with an environment of its own still finds `/`; a signal ends `waitpid` |
 | `sdk-posix` | `select` with 256 descriptors, also for libraries built for 64; a signal ends `pause`; `tcsetattr` lets the output out before it changes how newlines are sent (else the prompt came in the wrong column) |
 | `sdk-pty` | The other side of that |
+| `sdk-dlopen` | The constructors of a plug-in's C++ objects run (`tools/module-start.c`) |
+| `sdk-fenv` | `fenv.h` had no flags on PowerPC (it was the 68k's): `fetestexcept` and the others did nothing |
 | `sdk-fd` | `lseek` past the end does not make the file longer; `O_CREAT` and `O_EXCL` on a folder; `/dev/null` can seek |
 | `sdk-dir` | `getcwd` of a path that is too long; `opendir("")` |
 | `sdk-files` | 128 open files can be deleted, not 16 |

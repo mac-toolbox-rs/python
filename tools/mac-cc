@@ -5,17 +5,20 @@ compiles the sources and links them with the objects and archives, with pef-ld:
   - with -shared, to a bare PEF file that dlopen loads: an extension module of Python. It takes the C library and
     Python's API from the program (PY_API, an import index that tools/api.py writes), and exports its PyInit_ function.
 -L and -l find archives; a library that is nowhere (-lm) is taken to be in the C library. MAC_LINK has more words for
-pef-ld (--size ...). As mac-c++ it is clang++."""
+pef-ld (--size ...). As mac-c++ it is clang++, with the C++ library of MacBash (tools/build-llvm.sh there)."""
 import os, pathlib, shlex, subprocess, sys, tempfile
 root = pathlib.Path(__file__).resolve().parent.parent
 projects = pathlib.Path(os.environ.get('CLASSIC_MAC_PROJECTS', root.parent))
 build = pathlib.Path(os.environ.get('LLVM_BUILD', projects / 'clang-retro-llvm/build'))
 sdk = pathlib.Path(os.environ.get('MAC_SDK', root / 'target/sdk')); library = pathlib.Path(os.environ.get('MAC_LIB', root / 'target/lib'))
 unwind = os.environ.get('MAC_UNWIND', str(projects / 'toolchain-macos9/test-programs/rust-std/clib/gc/ppc'))
-a = sys.argv[1:]; plus = pathlib.Path(sys.argv[0]).name == 'mac-c++'
+a = [x for x in sys.argv[1:] if x not in ('-fPIC', '-fpic', '-pthread')]; plus = pathlib.Path(sys.argv[0]).name == 'mac-c++'
+cxx = projects / 'brush-classic-mac/target/pef-ld/lib'
+if '-Wl,--version' in a:        # Meson asks which linker this is, and has no name for pef-ld: its words (-Wl) are ignored below
+    print('GNU ld (pef-ld) 2.40'); sys.exit()
 
 def compile(words):
-    return subprocess.run([build / ('bin/clang' + '++' * plus), '--target=powerpc-apple-macos9', '-Xclang', '-mcmodel=large', '-ffunction-sections', '-fdata-sections',
+    return subprocess.run([build / ('bin/clang' + '++' * plus), *(['-isystem', cxx / 'include/c++/v1/powerpc-apple-macos9', '-isystem', cxx / 'include/c++/v1'] if plus else []), '--target=powerpc-apple-macos9', '-Xclang', '-mcmodel=large', '-ffunction-sections', '-fdata-sections',
         '-isystem', library / 'include', '-isystem', sdk / 'include', *words]).returncode
 
 if '-v' in a and any(x.endswith(('.o', '.a')) for x in a): a.remove('-v')
@@ -42,11 +45,13 @@ with tempfile.TemporaryDirectory() as tmp:
     link = [os.environ.get('PEF_LD', projects / 'brush-classic-mac/host/pef-ld'), *shlex.split(os.environ.get('MAC_LINK', '--size 8192'))] + ([] if shared else ['--map', out + '.map'])
     name = pathlib.Path(out).name; imports = ['--imports', sdk / 'tools/link/imports.json']
     if shared:
+        if subprocess.run([build / 'bin/clang', '--target=powerpc-apple-macos9', '-Xclang', '-mcmodel=large', '-O2', '-c', root / 'tools/module-start.c', '-o', f'{tmp}/start.o']).returncode: sys.exit(1)
+        files.append(f'{tmp}/start.o')
         nm = subprocess.run([build / 'bin/llvm-nm', '--defined-only', '-g', '-j', *files], capture_output=True, text=True).stdout.split()
-        exports = sorted({w.lstrip('.') for w in nm if w.lstrip('.').startswith(('PyInit_', 'PyModExport_'))})
+        exports = sorted({w.lstrip('.') for w in nm if w.lstrip('.').startswith(('PyInit_', 'PyModExport_', '__mac_plugin_start'))})
         link += ['--shared', '-o', f'{tmp}/x.bin', '--pef', out, *(y for w in exports for y in ('--export', w)), '--imports', os.environ.get('PY_API', root / 'out/python-api.json'),
-          *imports, '--name', name[:31], *files, f'-L{library}/ppc', '-lmacrt']
+          *imports, '--name', name[:31], *files, *([f'-L{cxx}/ppc', '-lc++', '-lc++abi', f'-L{unwind}', '-lunwind'] if plus else []), f'-L{library}/ppc', '-lmacrt']
     else:
-        link += ['-o', out, '--pef', out + '.pef', '--entry', '__crt_main', *imports, '--name', name, '--background-only', *files,
+        link += ['-o', out, '--pef', out + '.pef', '--entry', '__crt_main', *imports, '--name', name, '--background-only', *files, *([f'-L{cxx}/ppc', '-lc++', '-lc++abi'] if plus else []),
           f'-L{library}/ppc', f'-L{unwind}', '-lunwind', '-lmacconsole', '-lmacos', '-lc', '-lmacrt']
     sys.exit(subprocess.run(link).returncode)
