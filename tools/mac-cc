@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
         elif x.endswith(('.o', '.a')) and x != out: files.append(x)
         elif x.startswith('-l'):
             files += [f for f in (f'{d}/lib{x[2:]}.a' for d in folders) if os.path.exists(f)][:1]
-    link = [os.environ.get('PEF_LD', projects / 'brush-classic-mac/host/pef-ld'), *shlex.split(os.environ.get('MAC_LINK', '--size 8192')), '--map', out + '.map']
+    link = [os.environ.get('PEF_LD', projects / 'brush-classic-mac/host/pef-ld'), *shlex.split(os.environ.get('MAC_LINK', '--size 8192'))] + ([] if shared else ['--map', out + '.map'])
     name = pathlib.Path(out).name; imports = ['--imports', sdk / 'tools/link/imports.json']
     if shared:
         nm = subprocess.run([build / 'bin/llvm-nm', '--defined-only', '-g', '-j', *files], capture_output=True, text=True).stdout.split()

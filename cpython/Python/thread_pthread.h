@@ -296,6 +296,16 @@ do_start_joinable_thread(void (*func)(void *), void *arg, pthread_t* out_id)
 #endif
                              pythread_wrapper, callback);
 
+#ifdef macintosh
+    /* Its C library refuses every new thread for a second once there was no
+       room for a stack, also when the threads that ended have given theirs
+       back in the meantime. */
+    for (int tries = 0; status == EAGAIN && tries < 60; tries++) {
+        usleep(20000);
+        status = pthread_create(&th, &attrs, pythread_wrapper, callback);
+    }
+#endif
+
 #if defined(THREAD_STACK_SIZE) || defined(PTHREAD_SYSTEM_SCHED_SUPPORTED)
     pthread_attr_destroy(&attrs);
 #endif
