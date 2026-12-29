@@ -12,7 +12,6 @@ which is not published. It also needs the forks [llvm](https://github.com/mac-to
 - `cpython/`: the published source with our changes (`git log -- cpython`; the first commit is the source as published).
 - `libs/`: the libraries for its modules: OpenSSL 3.5.10, zlib, SQLite, zstd, and libffi 3.8.3 (for `ctypes` and cffi). bzip2, xz and ncurses come from `../brush-classic-mac/ports`.
 - `compat/`: the few C functions that the C library lacks.
-- `patches/`: changes to the C library that `mac-sdk` and `picolibc` have since 2026-12-28; nothing here applies them any more. They stay until `uv-classic-mac` no longer reads them.
 - `app/`, `installer/`: the application Python and its installer (below).
 - `tools/`: the build. `target/` and `out/` are build outputs.
 - `docs/status.md`: what works, what does not, and why.

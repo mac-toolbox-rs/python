@@ -73,7 +73,7 @@ LLVM does not assemble files with AIX's directives (`.csect`), not even its own 
 (`libs/libffi/src/powerpc/macos9.c`). libffi's own test programs: 227 of 228 pass; `generic_offsets_laid_out` fails as libffi's layout
 for AIX does not use the alignment that is declared for a union inside a structure. `tests/ffi_gen.py` makes programs with random calls.
 
-In the SDK's C library (`patches/`; in `mac-toolbox-rs/mac-sdk` since pull request 26 and in `picolibc` since pull request 3, 2026-12-28; the socket ones also concern MacBash's
+In the SDK's C library (they were `patches/` here; in `mac-toolbox-rs/mac-sdk` since pull request 26 and in `picolibc` since pull request 3, 2026-12-28; the socket ones also concern MacBash's
 network programs):
 
 | Patch | What |
