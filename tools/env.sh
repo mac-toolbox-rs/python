@@ -5,7 +5,7 @@ PROJECTS=$CLASSIC_MAC_PROJECTS
 BRUSH=$PROJECTS/brush-classic-mac
 # The toolchain of MacBash and CodeWyrm: this clang, and the newer linker that brush-classic-mac built.
 export LLVM_BUILD=${LLVM_BUILD:-$PROJECTS/clang-retro-llvm/build} PEF_LD=${PEF_LD:-$BRUSH/host/pef-ld}
-SDK=$PROJECTS/clang-retro-mac-sdk;           SDK_REF=${SDK_REF:-long-name-guard}
+SDK=$PROJECTS/clang-retro-mac-sdk;           SDK_REF=${SDK_REF:-fork/main}
 PICOLIBC=$PROJECTS/clang-retro-picolibc;     PICOLIBC_REF=${PICOLIBC_REF:-fork/main}
 export MAC_LIB=${MAC_LIB:-$ROOT/target/lib} MAC_SDK=${MAC_SDK:-$ROOT/target/sdk}
 export MAC_UNWIND=$PROJECTS/toolchain-macos9/test-programs/rust-std/clib/gc/ppc

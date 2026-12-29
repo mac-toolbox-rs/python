@@ -73,7 +73,7 @@ LLVM does not assemble files with AIX's directives (`.csect`), not even its own 
 (`libs/libffi/src/powerpc/macos9.c`). libffi's own test programs: 227 of 228 pass; `generic_offsets_laid_out` fails as libffi's layout
 for AIX does not use the alignment that is declared for a union inside a structure. `tests/ffi_gen.py` makes programs with random calls.
 
-In the SDK's C library (`patches/`, to be offered to `mac-toolbox-rs/mac-sdk` and `picolibc`; the socket ones also concern MacBash's
+In the SDK's C library (`patches/`; in `mac-toolbox-rs/mac-sdk` since pull request 26 and in `picolibc` since pull request 3, 2026-12-28; the socket ones also concern MacBash's
 network programs):
 
 | Patch | What |
@@ -89,6 +89,8 @@ network programs):
 | `sdk-files` | 128 open files can be deleted, not 16 |
 | `picolibc-descriptors` | 256 descriptors |
 
+- The merged C library (`mac-sdk` 5961ca1, `picolibc` afbb13f) without patches of ours: 43 of CPython's test files in QEMU give the results of before. `test_smtplib`'s
+  `testLineTooLong` fails now and then, with the old library too. On a busy computer several tests run out of time: repeat them alone.
 - After no thread could be made for want of memory, the C library refuses every new one for a second: Python tries again for 1.2 s.
 
 In MacBash: `bash` stops with a panic when a variable of the environment is not UTF-8. Not fixed; most of `test_subprocess`'s failures.
