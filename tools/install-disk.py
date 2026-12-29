@@ -6,7 +6,7 @@ packages and utilities to install. Python works with MacBash, its shell and its 
 is, and else it is installed too. The application Python goes into the Applications folder, beside Terminal.
 
 Before: tools/build.sh, tools/install.sh, tools/build-app.sh, the wheels in out/wheels (tools/wheel.sh), uv (projects/uv-classic-mac; MAC_UV names another), and MacBash's programs. MACBASH
-is the checkout of brush-classic-mac to take those from. It says what is missing.
+is the checkout of brush-classic-mac to take those from. tools/licenses.py collects the license texts, which go to /usr/share/licenses. It says what is missing.
 """
 import argparse, base64, configparser, csv, hashlib, os, pathlib, re, subprocess, sys, tempfile, zipfile
 
@@ -14,6 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECTS = pathlib.Path(os.environ.setdefault('CLASSIC_MAC_PROJECTS', str(ROOT.parent)))
 MACBASH = pathlib.Path(os.environ.get('MACBASH', PROJECTS / 'brush-classic-mac/.claude/worktrees/python-app')).resolve()
 UV = pathlib.Path(os.environ.get('MAC_UV', PROJECTS / 'uv-classic-mac/out/uv.bin'))      # projects/uv-classic-mac
+LICENSES = ROOT / 'out/licenses'
 OWN = str(pathlib.Path.home()).encode() + b'/'       # before disklib gives HOME another value
 HOST_PYTHON = os.environ.get('HOST_PYTHON', '/opt/homebrew/bin/python3.15')
 sys.path.insert(0, str(MACBASH / 'tools'))
@@ -43,7 +44,9 @@ This is an unofficial, modified version of Python. It is not made, reviewed or e
 
 It needs a PowerPC Mac with Mac OS 8.6 or newer. It was tried with Mac OS 9.2.1.
 
-Open Install {NAME} again for a new version, or to add a package. Your files and settings stay.'''
+Open Install {NAME} again for a new version, or to add a package. Your files and settings stay.
+
+All of this is free software, and each program has its own license. The texts are on your Mac after the installation, in the folder Unix:usr:share:licenses, and on this disk in the same folder inside Python Files and each of its Packages.'''
 
 
 def wheel(name):
@@ -97,6 +100,11 @@ def put_uv(put, top, box):
         (box / 'text').write_text(text); put(box / 'text', top + name)
 
 
+def put_licenses(put, top, name):
+    """The license texts of a package of the disk, as tools/licenses.py has collected them."""
+    put(LICENSES / name, f'{top}usr/share/licenses/{name}' if name != 'base' else top + 'usr/share/licenses')
+
+
 def folders_of_this_computer(mount):
     """The files on the disk that name this computer's folders, from the programs' builds: they are nobody's business."""
     return [str(f.relative_to(mount)) for f in sorted(mount.rglob('*')) if f.is_file() and OWN in f.read_bytes()]
@@ -109,24 +117,26 @@ def main():
     needs = [MACBASH / f'out/{n}.bin' for n in names] + [ROOT / f'out/{n}.bin' for n in ('python3', 'python-app', 'installer', 'setup')]
     needs += [UV, ROOT / 'target/root/usr/lib/python3.15', ROOT / 'target/root/etc/ssl/cert.pem'] + [wheel(w) for _, wheels, *_ in WHEELS for w in wheels]
     if lacks := [str(f) for f in needs if not f.exists()]: sys.exit('not built yet:\n' + '\n'.join(lacks))
+    subprocess.run([sys.executable, ROOT / 'tools/licenses.py', LICENSES], check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'HOME': OWN.decode()[:-1], 'MACBASH': str(MACBASH)})
     out = a.folder.resolve(); out.mkdir(parents=True, exist_ok=True); image = out / f'Install {NAME}.img'; sizes = {}
     with disklib.volume(out, image, a.size, NAME) as put, tempfile.TemporaryDirectory() as box:
         box = pathlib.Path(box); put(ROOT / 'out/installer.bin', f'Install {NAME}')
         (box / 'Read Me').write_text(READ_ME.replace('\n', '\r')); put(box / 'Read Me', 'Read Me')
         subprocess.run(['xattr', '-wx', 'com.apple.FinderInfo', (b'ttrottxt' + bytes(24)).hex(), put.mount / 'Read Me'], check=True)
         put(ROOT / 'out/python-app.bin', FILES + NAME); put(MACBASH / 'out/terminal.bin', FILES + 'Terminal'); put(ROOT / 'out/setup.bin', FILES + 'sshd')      # which copies
-        disklib.put_base(put, FILES + 'Unix/'); put_python(put, PACKAGES + 'python/')
+        disklib.put_base(put, FILES + 'Unix/'); put_licenses(put, FILES + 'Unix/', 'base'); put_python(put, PACKAGES + 'python/'); put_licenses(put, PACKAGES + 'python/', 'python')
         sizes['MacBash'] = disklib.about(put, FILES + 'Unix', FILES + 'about', 'MacBash')
         sizes['Python'] = disklib.about(put, PACKAGES + 'python', PACKAGES + 'python/about', 'Python', '', 'program usr/bin/python3', 'kind always')
         for order, (name, wheels, title, text, *more) in enumerate(WHEELS):
             unpack(wheels, box / name); put(box / name, PACKAGES + name)
+            if (LICENSES / name).exists(): put_licenses(put, f'{PACKAGES}{name}/', name)
             if not any(m.startswith('program ') for m in more): more.append(f'program {SITE}{name}/__init__.py')
             sizes[title] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', title, text, *more, f'order {order}', 'kind language')
-        put_uv(put, PACKAGES + 'uv/', box)
+        put_uv(put, PACKAGES + 'uv/', box); put_licenses(put, PACKAGES + 'uv/', 'uv')
         sizes['uv'] = disklib.about(put, PACKAGES + 'uv', PACKAGES + 'uv/about', 'uv', 'environments for projects', 'program usr/bin/uv', 'memory 128', 'off',
           'note Makes an environment for a project in seconds, and installs and writes down its packages. It brings the packages above as files, so that they need no Internet.', f'order {len(WHEELS)}', 'kind language')
         for order, (name, (text, _)) in enumerate(disklib.PARTS.items(), len(WHEELS) + 1):
-            disklib.put_part(put, f'{PACKAGES}{name}/', name)
+            disklib.put_part(put, f'{PACKAGES}{name}/', name); put_licenses(put, f'{PACKAGES}{name}/', name)
             sizes[name] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', name, text, f'order {order}', f'program usr/bin/{name}', *([] if name in CHOSEN else ['off']))
         kinds(put.mount / PACKAGES, b'BINAbPyt', '*.pyc', '*.so')
         if named := folders_of_this_computer(put.mount): print('not to be published: these files name folders of this computer:\n  ' + '\n  '.join(named), file=sys.stderr)
