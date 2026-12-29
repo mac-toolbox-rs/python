@@ -20,6 +20,8 @@ Checked in Mac OS 9.2.1 in QEMU only: not yet in Ptolemy or on a real Mac.
 - What is built does not name this computer's folders (`-ffile-prefix-map` in `tools/mac-cc`; `tools/install.sh` rewrites how Python was built, and stops if a path is left; `tools/install-disk.py` lists files on the disk that have one).
 - The application Python in the Applications folder, and its installer (README.md). Tried in QEMU with Mac OS 9.2.1: on a Mac without MacBash;
   on one with the MacBash of 2026-12-27, whose 151 files were the same afterwards; and with "Update MacBash too".
+- uv 0.14.0 on the installer's disk (not chosen at first), with the wheels in `/usr/share/wheels`: `uv venv` and `uv pip install --offline numpy pillow` work. In QEMU the environment
+  takes seconds (`python3 -m venv`: two minutes); the installation takes as long as pip's, 2.5 to 3 minutes for NumPy and Pillow.
 - Pillow 13.0.0 (`packages/pillow.*`): PNG, JPEG, WebP, TIFF (with LZW, Deflate, JPEG, Zstandard, LZMA and fax compression), GIF, BMP and
   the formats in Python, and text in TrueType fonts. Not built: JPEG 2000, AVIF, colour profiles (`ImageCms`), complex text layout (Raqm).
   `tests/pillow_check.py` compares with pictures from Pillow's tests; the tests themselves need pytest. Plain C, no AltiVec.

@@ -123,8 +123,8 @@ def main():
             if not any(m.startswith('program ') for m in more): more.append(f'program {SITE}{name}/__init__.py')
             sizes[title] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', title, text, *more, f'order {order}', 'kind language')
         put_uv(put, PACKAGES + 'uv/', box)
-        sizes['uv'] = disklib.about(put, PACKAGES + 'uv', PACKAGES + 'uv/about', 'uv', 'packages of projects, fast', 'program usr/bin/uv', 'memory 128', 'off',
-          'note Installs the packages of a project faster than pip. It brings the packages above as files too, for the environments that uv and venv make.', f'order {len(WHEELS)}', 'kind language')
+        sizes['uv'] = disklib.about(put, PACKAGES + 'uv', PACKAGES + 'uv/about', 'uv', 'environments for projects', 'program usr/bin/uv', 'memory 128', 'off',
+          'note Makes an environment for a project in seconds, and installs and writes down its packages. It brings the packages above as files, so that they need no Internet.', f'order {len(WHEELS)}', 'kind language')
         for order, (name, (text, _)) in enumerate(disklib.PARTS.items(), len(WHEELS) + 1):
             disklib.put_part(put, f'{PACKAGES}{name}/', name)
             sizes[name] = disklib.about(put, PACKAGES + name, f'{PACKAGES}{name}/about', name, text, f'order {order}', f'program usr/bin/{name}', *([] if name in CHOSEN else ['off']))
