@@ -91,6 +91,9 @@ network programs):
 
 - The merged C library (`mac-sdk` 5961ca1, `picolibc` afbb13f) without patches of ours: 43 of CPython's test files in QEMU give the results of before. `test_smtplib`'s
   `testLineTooLong` fails now and then, with the old library too. On a busy computer several tests run out of time: repeat them alone.
+- The installer's disk of 2026-12-28, 20:36, is built on `mac-sdk` a3fa0ce. Later commits of `mac-sdk` (from pull request 25, 68k) need a clang with `llvm` pull request 12: with an
+  older one, `SDK_REF=a3fa0ce tools/prepare.sh`. Tried in QEMU: a clean Mac, the utilities added afterwards, and an update of a Mac with the application "Python", which becomes
+  "Python 3.15" (an alias of it still works). The disk has no texts of the licenses yet.
 - After no thread could be made for want of memory, the C library refuses every new one for a second: Python tries again for 1.2 s.
 
 In MacBash: `bash` stops with a panic when a variable of the environment is not UTF-8. Not fixed; most of `test_subprocess`'s failures.
