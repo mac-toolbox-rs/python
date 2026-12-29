@@ -50,22 +50,21 @@ def copy(to, *files):
     for f in files: shutil.copyfile(f, to / f.name)
 
 
-def crates(folder, *features, start=()):
-    """The packages that are linked into a program, or into the packages called start."""
-    r = subprocess.run(['cargo', 'metadata', '--offline', '--locked', '--format-version', '1', '-Zjson-target-spec', '--filter-platform', TARGET, *features], cwd=folder,
-                       capture_output=True, text=True, env={**os.environ, 'RUSTC': str(RUST / 'build/host/stage1/bin/rustc'), 'RUSTC_BOOTSTRAP': '1'})
+def cargo(folder, *words):
+    r = subprocess.run(['cargo', *words], cwd=folder, capture_output=True, text=True, env={**os.environ, 'RUSTC': str(RUST / 'build/host/stage1/bin/rustc'), 'RUSTC_BOOTSTRAP': '1'})
     if r.returncode: sys.exit(f'{folder}: {r.stderr[-1500:]}')
-    m = json.loads(r.stdout); packages = {p['id']: p for p in m['packages']}; nodes = {n['id']: n for n in m['resolve']['nodes']}
-    here = str(folder / 'Cargo.toml')
-    todo = [i for i, p in packages.items() if (p['name'] in start if start else p['manifest_path'] == here)]; seen = set()
-    if len(todo) < max(1, len(start)): sys.exit(f'{folder}: not all of {start or here} are there')
-    while todo:
-        i = todo.pop()
-        if i in seen: continue
-        seen.add(i)
-        todo += [d['pkg'] for d in nodes[i]['deps'] if any(k['kind'] is None for k in d['dep_kinds'])
-                 and not any('proc-macro' in t['kind'] for t in packages[d['pkg']]['targets'])]
-    return [packages[i] for i in seen]
+    return r.stdout
+
+
+def crates(folder, *features, start=()):
+    """The packages that are linked into a program, or into the packages called start. cargo metadata describes them, but it also names those of
+    features that are off (such as ring, which is not in our programs); cargo tree knows which are built."""
+    common = ['--offline', '--locked', '-Zjson-target-spec', *features]
+    tree = cargo(folder, 'tree', *common, '--target', TARGET, '-e', 'normal,no-proc-macro', '--prefix', 'none', '--format', '{p}', *(x for name in start for x in ('-p', name)))
+    built = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
+    found = [p for p in json.loads(cargo(folder, 'metadata', *common, '--format-version', '1', '--filter-platform', TARGET))['packages'] if (p['name'], 'v' + p['version']) in built]
+    if len(found) < max(1, len(built)): sys.exit(f'{folder}: cargo metadata does not have all of cargo tree')
+    return found
 
 
 def crate_file(to, *found):
@@ -107,7 +106,7 @@ def main():
         copy(base / name, *texts(BUILT / folder))
     runtime(base)
     copy(base / 'rust', *(RUST / x for x in ('COPYRIGHT', 'LICENSE-APACHE', 'LICENSE-MIT')))
-    std = crates(BUILT / 'target/std/library/std')
+    std = crates(BUILT / 'target/std/library/std', start=('std', 'panic_unwind', 'panic_abort'))      # as -Zbuild-std takes them
     crate_file(base / 'rust/crates', std)
     crate_file(base / 'crates', crates(BUILT / 'brush/brush-shell', '--no-default-features', '--features', 'minimal,vt,experimental-bundled-coreutils'), crates(BUILT / 'ports/tools'))
 

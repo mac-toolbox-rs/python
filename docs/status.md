@@ -96,7 +96,9 @@ network programs):
   "Python 3.15" (an alias of it still works).
 - Licenses: `tools/licenses.py` collects the texts of everything on the disk, with those of the Rust crates that are linked in; `tools/install-disk.py` runs it. The disk has them, and they
   are installed to `/usr/share/licenses`. Open before the disk is given away: the source of MacBash's programs as they are on this disk (git, make, nano, gzip and patch are under the GPL;
-  their own files are the same as in the published `macbash`, its build scripts are older), and `git-remote-http`, which has `ring` in it (Apache 2.0) beside git (GPL 2 only).
+  their own files are the same as in the published `macbash`, its build scripts are older).
+- git (GPL 2 only) speaks https through `git-remote-http`, with curl, `rustls` and RustCrypto, all of which can be used under MIT, ISC or BSD licenses. `ring`, whose Apache 2.0 parts would not go
+  with GPL 2, is in cargo's metadata but not in the program: `cargo tree -i ring` finds nothing for this target, and `librustls_ffi.a` has no member of it.
 - After no thread could be made for want of memory, the C library refuses every new one for a second: Python tries again for 1.2 s.
 
 In MacBash: `bash` stops with a panic when a variable of the environment is not UTF-8. Not fixed; most of `test_subprocess`'s failures.
