@@ -30,7 +30,7 @@ WHEELS = [
     ('pyyaml', ['pyyaml'], 'PyYAML', 'files in YAML', 'note Reads and writes YAML, a format for settings.', 'program ' + SITE + 'yaml/__init__.py'),
     ('markupsafe', ['markupsafe'], 'MarkupSafe', 'text for web pages', 'note Puts text into HTML safely. The packages Jinja2 and Flask need it.'),
 ]
-CHOSEN = ('nano', 'less')       # the utilities that are checked at first
+CHOSEN = ('git', 'curl', 'nano', 'less')       # the utilities that are checked at first
 
 READ_ME = f'''{NAME} for Mac OS 9, with its library, pip, and packages to choose from, such as NumPy and Pillow.
 

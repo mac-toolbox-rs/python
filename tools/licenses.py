@@ -23,7 +23,8 @@ away and change them. Each is under its own license. The texts are in the folder
 packages for Python are in /usr/lib/python3.15/site-packages, in the folders that end in .dist-info.
 
 Python is under the license of the Python Software Foundation (python/python). This is an unofficial
-version, with changes for Mac OS 9.
+version, with changes for Mac OS 9; what is not Python's own is under the Apache License 2.0
+(python/port).
 
 git is under the GNU General Public License, version 2. make, nano, gzip and patch are under its
 version 3. If you give those programs away, give their source code too.
@@ -111,6 +112,7 @@ def main():
     crate_file(base / 'crates', crates(BUILT / 'brush/brush-shell', '--no-default-features', '--features', 'minimal,vt,experimental-bundled-coreutils'), crates(BUILT / 'ports/tools'))
 
     python = out / 'python'; python.mkdir(); (python / 'Read Me').write_text(READ_ME)      # also when MacBash is on the Mac already
+    copy(python / 'port', ROOT / 'LICENSE', ROOT / 'NOTICE')       # this project's own code: the application, the installer
     copy(python / 'python', ROOT / 'cpython/LICENSE'); shutil.copyfile(ROOT / 'cpython/Doc/license.rst', python / 'python/incorporated-software.rst')
     for name in ('openssl', 'zlib', 'zstd', 'libffi'): copy(python / name, *texts(ROOT / 'libs' / name))
     for name in ('bzip2', 'xz', 'ncurses'): copy(python / name, *texts(BUILT / 'ports' / name))

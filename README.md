@@ -6,7 +6,7 @@ CPython 3.15.3 on Mac OS 9 (PowerPC), as `python3` in MacBash (`../brush-classic
 with it. "Python" and the Python logos are trademarks or registered trademarks of the Python Software Foundation; the application's icon is a pixelated drawing of the logo.
 
 **This repository cannot be built on its own yet.** The build takes the linker, some libraries and the disk tools from MacBash (`brush-classic-mac`),
-which is not published. It also needs the forks [llvm](https://github.com/mac-toolbox-rs/llvm), [mac-sdk](https://github.com/mac-toolbox-rs/mac-sdk) and
+whose newest state is not published yet (an earlier one is [macbash](https://github.com/mac-toolbox-rs/macbash)). It also needs the forks [llvm](https://github.com/mac-toolbox-rs/llvm), [mac-sdk](https://github.com/mac-toolbox-rs/mac-sdk) and
 [picolibc](https://github.com/mac-toolbox-rs/picolibc) as sibling folders with the names that `tools/env.sh` uses. All of it was tried in QEMU only, with Mac OS 9.2.1.
 
 - `cpython/`: the published source with our changes (`git log -- cpython`; the first commit is the source as published).
@@ -15,6 +15,10 @@ which is not published. It also needs the forks [llvm](https://github.com/mac-to
 - `app/`, `installer/`: the application Python and its installer (below).
 - `tools/`: the build. `target/` and `out/` are build outputs.
 - `docs/status.md`: what works, what does not, and why.
+
+## License
+
+This project's own code is under the Apache License 2.0 (`LICENSE`). Python and the copies of other projects stay under theirs: `LICENSES.md` lists them.
 
 ## Build
 
